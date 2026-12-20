@@ -20,8 +20,8 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/orchestrator"
-	"github.com/hotkhwan/aiagent/internal/taskstore"
+	"github.com/joinanny/aiagent/internal/orchestrator"
+	"github.com/joinanny/aiagent/internal/taskstore"
 )
 
 // NewOrchestrator wires the orchestrator to this collector's sessions and

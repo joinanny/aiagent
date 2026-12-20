@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 // noisePair makes a device and a server Noise session with the real

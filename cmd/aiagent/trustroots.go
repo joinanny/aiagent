@@ -9,8 +9,8 @@ import (
 	"os/user"
 	"path/filepath"
 
-	"github.com/hotkhwan/aiagent/internal/audit"
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/audit"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 const trustRootsUsage = `usage:

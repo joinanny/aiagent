@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/hotkhwan/aiagent/internal/sandbox"
+	"github.com/joinanny/aiagent/internal/sandbox"
 )
 
 // ErrMissingCLI means the worker CLI is not on PATH. The orchestrator turns it

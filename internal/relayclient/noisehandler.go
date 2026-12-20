@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
-	"github.com/hotkhwan/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaymux"
 )
 
 // NoiseHandler is the relay v1 slice T1 handler: it terminates the Noise IK

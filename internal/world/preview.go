@@ -44,7 +44,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/audit"
+	"github.com/joinanny/aiagent/internal/audit"
 )
 
 // reservedRooms are path segments next to the rooms' own under /dev/.

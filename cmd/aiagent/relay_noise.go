@@ -10,8 +10,8 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/relayclient"
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/relayclient"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // relayNoiseOn reports whether the Noise relay is switched on: the --relay-noise flag, or AIAGENT_RELAY_NOISE=1.

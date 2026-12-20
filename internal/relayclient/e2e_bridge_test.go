@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
-	"github.com/hotkhwan/aiagent/internal/relaymux"
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // wsTransport is the device's relaymux.Transport over the relay WebSocket.

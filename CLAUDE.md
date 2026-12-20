@@ -82,7 +82,7 @@ Before reporting a change as done, run `gofmt`, `go vet ./...`, and `go test ./.
 
 ### Issue tracker
 
-GitHub Issues in `hotkhwan/aiagent`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+GitHub Issues in `joinanny/aiagent`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

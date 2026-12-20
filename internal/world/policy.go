@@ -27,7 +27,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/audit"
+	"github.com/joinanny/aiagent/internal/audit"
 )
 
 const (

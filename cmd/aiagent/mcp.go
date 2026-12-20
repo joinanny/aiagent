@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // mcpCmd is the MCP server aiagent puts into every session it starts

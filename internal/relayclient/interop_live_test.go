@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
-	"github.com/hotkhwan/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaymux"
 )
 
 // interopScenarios are the columns of the X1 matrix, in the order a client runs them.

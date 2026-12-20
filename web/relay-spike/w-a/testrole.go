@@ -9,7 +9,7 @@ import (
 	"errors"
 	"syscall/js"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 type serverPairing struct {

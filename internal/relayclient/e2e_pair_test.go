@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
-	"github.com/hotkhwan/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaymux"
 )
 
 // TestPairOverRealWorker is slice A3 end to end: the real world app, the Go server started as --relay-noise

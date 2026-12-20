@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // bridgeStatus runs one request through the bridge and returns status, content-type and body.

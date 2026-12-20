@@ -57,4 +57,4 @@ your AI providers.
 ## Changes and contact
 
 We may update these terms; the date above changes when we do. Questions:
-<https://github.com/hotkhwan/aiagent/issues>.
+<https://github.com/joinanny/aiagent/issues>.

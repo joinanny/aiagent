@@ -18,9 +18,9 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/orchestrator"
-	"github.com/hotkhwan/aiagent/internal/planner"
-	"github.com/hotkhwan/aiagent/internal/taskstore"
+	"github.com/joinanny/aiagent/internal/orchestrator"
+	"github.com/joinanny/aiagent/internal/planner"
+	"github.com/joinanny/aiagent/internal/taskstore"
 )
 
 // pmCallTimeout bounds one background PM job: three tries of three minutes

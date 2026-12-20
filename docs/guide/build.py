@@ -115,7 +115,7 @@ ADMIN = [
          node("🌐", "aiagent", "เว็บ + API", True) + ARR +
          '<div class="stack">' + node("🪟", "tmux ของ site", "Codex · Antigravity") + node("🚪", "ห้อง × N", "OS user + Claude") + "</div>" + ARR +
          '<div class="stack">' + node("☁️", "Claude", "") + node("☁️", "Codex", "") + node("☁️", "Antigravity", "") + "</div>"),
-    '<section><p class="eyebrow">ติดตั้ง</p><h2>คำสั่งเดียวบนเครื่องเปล่า</h2><div class="tiles"><div class="cmd">git clone https://github.com/hotkhwan/aiagent.git<br>cd aiagent<br>sudo ./packaging/setup.sh --site <i>ชื่อไซต์</i></div></div><p class="sub">ลงสิ่งที่ขาด · สร้างบริการ · พิมพ์ token admin หนึ่งครั้ง</p></section>',
+    '<section><p class="eyebrow">ติดตั้ง</p><h2>คำสั่งเดียวบนเครื่องเปล่า</h2><div class="tiles"><div class="cmd">git clone https://github.com/joinanny/aiagent.git<br>cd aiagent<br>sudo ./packaging/setup.sh --site <i>ชื่อไซต์</i></div></div><p class="sub">ลงสิ่งที่ขาด · สร้างบริการ · พิมพ์ token admin หนึ่งครั้ง</p></section>',
     tiles("ครั้งแรก", "สามขั้นหลังติดตั้ง", 3, [
         ("1️⃣", "Claude ของ root", "root login claude ห้องใช้บัญชีนี้ร่วม"), ("2️⃣", "เปิดเว็บ", "วาง token admin"), ("3️⃣", "บัญชี", "login Claude, Codex, Antigravity")]),
     shot("บัญชี", "login ทั้งสามเจ้าจากเว็บ", "accounts"),

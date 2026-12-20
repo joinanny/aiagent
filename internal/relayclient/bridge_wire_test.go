@@ -11,8 +11,8 @@ import (
 
 	"github.com/flynn/noise"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
-	"github.com/hotkhwan/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaymux"
 )
 
 // wireRig drives a NoiseHandler with a Bridge exactly as the relay client would (ServeGen for every payload

@@ -1,4 +1,4 @@
-module github.com/hotkhwan/aiagent
+module github.com/joinanny/aiagent
 
 go 1.26.11
 

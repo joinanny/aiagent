@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hotkhwan/aiagent/internal/apijob"
+	"github.com/joinanny/aiagent/internal/apijob"
 )
 
 const apiTestKey = "sk-ant-api03-FAKE-NOT-A-REAL-KEY-ABCDEFGHIJ-0000000000000000000000000000000000"

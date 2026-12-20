@@ -5231,7 +5231,7 @@ function phoneCannotReach () {
 // runs what it says, so a later change to the branch must not reach it.
 function publicUrlDoc () {
   const v = st.snap && st.snap.version
-  return v ? 'docs/PUBLIC_URL.md (https://github.com/hotkhwan/aiagent/blob/v' + v + '/docs/PUBLIC_URL.md)' : 'docs/PUBLIC_URL.md'
+  return v ? 'docs/PUBLIC_URL.md (https://github.com/joinanny/aiagent/blob/v' + v + '/docs/PUBLIC_URL.md)' : 'docs/PUBLIC_URL.md'
 }
 function reachWays () {
   const where = tr('\naiagent นี้เปิดอยู่ที่ ') + location.origin + '/aiagent/'

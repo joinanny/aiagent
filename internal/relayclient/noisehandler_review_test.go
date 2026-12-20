@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/flynn/noise"
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 // Pause only the first responder's ephemeral-key generation. Other handshakes

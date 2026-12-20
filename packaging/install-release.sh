@@ -18,7 +18,7 @@ pubkey='-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA79kK0JDtBtjsXN7QBFJkwYZ43q8dzM70HJDD54eqpj4=
 -----END PUBLIC KEY-----'
 
-repo=hotkhwan/aiagent
+repo=joinanny/aiagent
 tag="${1:-}"
 case "$(uname -s)" in
 Darwin) os=darwin ;;

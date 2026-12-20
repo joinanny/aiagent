@@ -33,12 +33,12 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/audit"
-	"github.com/hotkhwan/aiagent/internal/planner"
-	"github.com/hotkhwan/aiagent/internal/relayclient"
-	"github.com/hotkhwan/aiagent/internal/release"
-	"github.com/hotkhwan/aiagent/internal/taskstore"
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/audit"
+	"github.com/joinanny/aiagent/internal/planner"
+	"github.com/joinanny/aiagent/internal/relayclient"
+	"github.com/joinanny/aiagent/internal/release"
+	"github.com/joinanny/aiagent/internal/taskstore"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 const usage = `aiagent — a village view of the AI coding agents running on this machine

@@ -8,4 +8,4 @@ the maintainer only and handled in confidence. Note: private reporting must be
 enabled in the repository settings before the repository is made public.
 
 Security problems are not conduct reports: use a
-[private security advisory](https://github.com/hotkhwan/aiagent/security/advisories/new).
+[private security advisory](https://github.com/joinanny/aiagent/security/advisories/new).

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/planner"
-	"github.com/hotkhwan/aiagent/internal/taskstore"
+	"github.com/joinanny/aiagent/internal/planner"
+	"github.com/joinanny/aiagent/internal/taskstore"
 )
 
 // reviewRepo is a repository with a base commit and an agent's commit on top

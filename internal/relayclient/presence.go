@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/relaymux"
 )
 
 // Presence check ("still here?", docs/V6_RELAY_QUOTA.md), so a phone that was put down does not burn the quota.

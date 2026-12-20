@@ -16,8 +16,8 @@ import (
 func testClient(srv *httptest.Server) *Client {
 	u, _ := url.Parse(srv.URL)
 	c := &Client{
-		API:          srv.URL + "/repos/hotkhwan/aiagent/releases/latest",
-		DownloadBase: srv.URL + "/hotkhwan/aiagent/releases/download",
+		API:          srv.URL + "/repos/joinanny/aiagent/releases/latest",
+		DownloadBase: srv.URL + "/joinanny/aiagent/releases/download",
 		Hosts:        []string{u.Host},
 		Base:         srv.Client(),
 		UserAgent:    "aiagent-test",
@@ -28,10 +28,10 @@ func testClient(srv *httptest.Server) *Client {
 func TestHostAllowList(t *testing.T) {
 	c := Default("0.35.0")
 	for raw, ok := range map[string]bool{
-		"https://github.com/hotkhwan/aiagent/releases/download/v1.0.0/SHA256SUMS": true,
+		"https://github.com/joinanny/aiagent/releases/download/v1.0.0/SHA256SUMS": true,
 		"https://objects.githubusercontent.com/x":                                 true,
 		"https://release-assets.githubusercontent.com/x":                          true,
-		"https://api.github.com/repos/hotkhwan/aiagent/releases/latest":           true,
+		"https://api.github.com/repos/joinanny/aiagent/releases/latest":           true,
 		"http://github.com/x":               false,
 		"https://evil.example/x":            false,
 		"https://github.com.evil.example/x": false,
@@ -50,7 +50,7 @@ func TestLatestReadsTheRelease(t *testing.T) {
 	var ua string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ua = r.Header.Get("User-Agent")
-		w.Write([]byte(`{"tag_name":"v0.36.0","body":"<b>notes</b>","html_url":"https://github.com/hotkhwan/aiagent/releases/tag/v0.36.0","draft":false,"prerelease":false,
+		w.Write([]byte(`{"tag_name":"v0.36.0","body":"<b>notes</b>","html_url":"https://github.com/joinanny/aiagent/releases/tag/v0.36.0","draft":false,"prerelease":false,
 			"assets":[{"name":"SHA256SUMS","size":10,"browser_download_url":"x"}]}`))
 	}))
 	defer srv.Close()

@@ -10,9 +10,9 @@ import (
 	"os/user"
 	"path/filepath"
 
-	"github.com/hotkhwan/aiagent/internal/apijob"
-	"github.com/hotkhwan/aiagent/internal/audit"
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/apijob"
+	"github.com/joinanny/aiagent/internal/audit"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 const researchUsage = `usage: aiagent research --dir DIR --prompt-file FILE [--model opus|sonnet|haiku] [--budget USD] [--no-web] [--provider anthropic|openai|google|deepseek] [--key-id ID] [--state-dir DIR]

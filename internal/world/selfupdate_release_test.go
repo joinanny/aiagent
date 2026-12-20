@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/release"
+	"github.com/joinanny/aiagent/internal/release"
 )
 
 // fakeGitHub serves one release: the API answer and its assets, signed with
@@ -61,7 +61,7 @@ func newFakeGitHub(t *testing.T, priv ed25519.PrivateKey, ver string) *fakeGitHu
 			for n := range files {
 				assets = append(assets, `{"name":"`+n+`","browser_download_url":"`+g.srv.URL+`/dl/`+g.tag+`/`+n+`"}`)
 			}
-			w.Write([]byte(`{"tag_name":"` + g.tag + `","body":"<script>alert(1)</script> notes","html_url":"https://github.com/hotkhwan/aiagent/releases/tag/` + g.tag + `","assets":[` + strings.Join(assets, ",") + `]}`))
+			w.Write([]byte(`{"tag_name":"` + g.tag + `","body":"<script>alert(1)</script> notes","html_url":"https://github.com/joinanny/aiagent/releases/tag/` + g.tag + `","assets":[` + strings.Join(assets, ",") + `]}`))
 			return
 		}
 		if b, ok := files[filepath.Base(r.URL.Path)]; ok {
@@ -76,7 +76,7 @@ func newFakeGitHub(t *testing.T, priv ed25519.PrivateKey, ver string) *fakeGitHu
 
 func (g *fakeGitHub) client() *release.Client {
 	u, _ := url.Parse(g.srv.URL)
-	return &release.Client{API: g.srv.URL + "/repos/hotkhwan/aiagent/releases/latest", DownloadBase: g.srv.URL + "/dl", Hosts: []string{u.Host}, Base: g.srv.Client(), UserAgent: "t"}
+	return &release.Client{API: g.srv.URL + "/repos/joinanny/aiagent/releases/latest", DownloadBase: g.srv.URL + "/dl", Hosts: []string{u.Host}, Base: g.srv.Client(), UserAgent: "t"}
 }
 
 func testKey(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {

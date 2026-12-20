@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // vaultHosts is where a provider's token may be sent. git asks the helper for

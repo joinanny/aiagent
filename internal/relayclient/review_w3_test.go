@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/relaymux"
 )
 
 // W3 review: revoking a device must tell the device E_REVOKED (session ERROR) before the socket closes.

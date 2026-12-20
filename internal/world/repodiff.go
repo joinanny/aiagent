@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/planner"
+	"github.com/joinanny/aiagent/internal/planner"
 )
 
 const (

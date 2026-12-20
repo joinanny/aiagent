@@ -31,8 +31,8 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/planner"
-	"github.com/hotkhwan/aiagent/internal/taskstore"
+	"github.com/joinanny/aiagent/internal/planner"
+	"github.com/joinanny/aiagent/internal/taskstore"
 )
 
 // PMAgent is the model behind the PM. planner.Cloud is the real one.

@@ -11,13 +11,13 @@ Run a whole crew of AI coding agents (Claude Code, Codex, Gemini/Antigravity)
 on your own machine, and drive them from the web or your phone. Real sessions,
 real work, your accounts, your hardware.
 
-[Quick start](#quick-start) · [Releases](https://github.com/hotkhwan/aiagent/releases) · [Security](docs/SECURITY.md) · [Install guide](docs/INSTALL.md)
+[Quick start](#quick-start) · [Releases](https://github.com/joinanny/aiagent/releases) · [Security](docs/SECURITY.md) · [Install guide](docs/INSTALL.md)
 
-[![License: Apache-2.0](https://img.shields.io/github/license/hotkhwan/aiagent)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/hotkhwan/aiagent)](https://github.com/hotkhwan/aiagent/releases)
-[![Release downloads](https://img.shields.io/github/downloads/hotkhwan/aiagent/total)](https://github.com/hotkhwan/aiagent/releases)
-[![CI](https://github.com/hotkhwan/aiagent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hotkhwan/aiagent/actions/workflows/ci.yml)
-[![Stars](https://img.shields.io/github/stars/hotkhwan/aiagent)](https://github.com/hotkhwan/aiagent)
+[![License: Apache-2.0](https://img.shields.io/github/license/joinanny/aiagent)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/joinanny/aiagent)](https://github.com/joinanny/aiagent/releases)
+[![Release downloads](https://img.shields.io/github/downloads/joinanny/aiagent/total)](https://github.com/joinanny/aiagent/releases)
+[![CI](https://github.com/joinanny/aiagent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/joinanny/aiagent/actions/workflows/ci.yml)
+[![Stars](https://img.shields.io/github/stars/joinanny/aiagent)](https://github.com/joinanny/aiagent)
 
 <p align="center">
   <img src="docs/assets/marketing/demo.gif" alt="Capture of the real web app (v1.32) with demo data: the village, the agent house, a room, the agent list, an agent waiting for an answer, the token dashboard and the review pages" width="800">
@@ -118,7 +118,7 @@ for Claude Code, Codex and Antigravity:
   screen recording shows the joinanny cover instead of the app.
 - iOS is on [TestFlight](https://testflight.apple.com/join/DSd8z8qf). Android is
   in closed testing on Google Play; to help test it, say so in
-  [Discussions](https://github.com/hotkhwan/aiagent/discussions).
+  [Discussions](https://github.com/joinanny/aiagent/discussions).
 - Needs an https address to reach your server: [docs/PUBLIC_URL.md](docs/PUBLIC_URL.md).
 
 ### Web
@@ -143,7 +143,7 @@ for Claude Code, Codex and Antigravity:
 ## Quick start
 
 macOS or Linux, arm64 or amd64. Windows runs the Linux build inside WSL2.
-Every download is on [GitHub Releases](https://github.com/hotkhwan/aiagent/releases/latest).
+Every download is on [GitHub Releases](https://github.com/joinanny/aiagent/releases/latest).
 
 | Platform | Download | Install |
 |---|---|---|
@@ -158,7 +158,7 @@ start nothing. Check any download with `aiagent verify-release DIR`; details in
 [docs/INSTALL.md](docs/INSTALL.md#download-and-verify-a-release).
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/hotkhwan/aiagent/main/packaging/install-release.sh
+curl -fsSLO https://raw.githubusercontent.com/joinanny/aiagent/main/packaging/install-release.sh
 less install-release.sh          # read it first
 sh install-release.sh
 aiagent enable                   # prints a token ONCE
@@ -208,7 +208,7 @@ process what you send their agents under their own terms.
 
 ## Contribute and support
 
-Questions and bugs: [open an issue](https://github.com/hotkhwan/aiagent/issues/new/choose)
+Questions and bugs: [open an issue](https://github.com/joinanny/aiagent/issues/new/choose)
 (never paste tokens or QR codes). Security problems: not in public, see
 [Reporting a vulnerability](docs/SECURITY.md#reporting-a-vulnerability). Code:
 [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).

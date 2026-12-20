@@ -19,7 +19,7 @@ func TestSecurityDocLinksPointAtTheRealProject(t *testing.T) {
 		t.Fatal("docs/SECURITY.md names a repository or host that does not exist")
 	}
 	for _, want := range []string{
-		"https://github.com/hotkhwan/aiagent/security/advisories/new",
+		"https://github.com/joinanny/aiagent/security/advisories/new",
 		DefaultPushRelay,
 		"bubblewrap",
 	} {

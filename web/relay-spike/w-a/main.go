@@ -17,8 +17,8 @@ import (
 	"io"
 	"syscall/js"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
-	"github.com/hotkhwan/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaymux"
 )
 
 // globalName is where the API object is published; relay.mjs takes it and deletes it.
