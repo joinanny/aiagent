@@ -1,0 +1,90 @@
+package world
+
+import (
+	"testing"
+)
+
+// F10: Store.OnDevicesRevoked is only invoked by Store.RevokeDevice.
+// RevokeUser, ReissueUser, Enable (token rotation), and Disable all drop paired
+// DeviceToken entries from state.json without calling OnDevicesRevoked.
+func TestReviewR6OnDevicesRevokedMissedByUserRevokeReissueEnableDisable(t *testing.T) {
+	t.Run("RevokeUser", func(t *testing.T) {
+		e := newEnv(t)
+		_, _ = e.store.Enable("test")
+		u, _, err := e.store.AddUser("alice", "alice")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := e.store.AddDevice(Identity{Role: RoleUser, UserID: u.ID}, DeviceInfo{Name: "Alice Phone"}); err != nil {
+			t.Fatal(err)
+		}
+		var log revokeLog
+		e.store.OnDevicesRevoked = log.hook
+		if err := e.store.RevokeUser(u.ID); err != nil {
+			t.Fatal(err)
+		}
+		if st, _ := e.store.Load(); len(st.Devices) != 0 {
+			t.Fatalf("expected user's device removed from state, left %d", len(st.Devices))
+		}
+		if len(log.all()) == 0 {
+			t.Fatal("RevokeUser removed paired devices without calling OnDevicesRevoked")
+		}
+	})
+
+	t.Run("ReissueUser", func(t *testing.T) {
+		e := newEnv(t)
+		_, _ = e.store.Enable("test")
+		u, _, err := e.store.AddUser("bob", "bob")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := e.store.AddDevice(Identity{Role: RoleUser, UserID: u.ID}, DeviceInfo{Name: "Bob Phone"}); err != nil {
+			t.Fatal(err)
+		}
+		var log revokeLog
+		e.store.OnDevicesRevoked = log.hook
+		if _, _, err := e.store.ReissueUser(u.ID); err != nil {
+			t.Fatal(err)
+		}
+		if st, _ := e.store.Load(); len(st.Devices) != 0 {
+			t.Fatalf("expected user's device removed from state, left %d", len(st.Devices))
+		}
+		if len(log.all()) == 0 {
+			t.Fatal("ReissueUser removed paired devices without calling OnDevicesRevoked")
+		}
+	})
+
+	t.Run("Enable_RotateAdmin", func(t *testing.T) {
+		e := newEnv(t)
+		admin, _ := e.store.Enable("test")
+		_ = pairDevice(t, e, admin)
+		var log revokeLog
+		e.store.OnDevicesRevoked = log.hook
+		if _, err := e.store.Enable("rotate"); err != nil {
+			t.Fatal(err)
+		}
+		if st, _ := e.store.Load(); len(st.Devices) != 0 {
+			t.Fatalf("expected admin's device removed on rotation, left %d", len(st.Devices))
+		}
+		if len(log.all()) == 0 {
+			t.Fatal("Enable (admin rotation) removed paired devices without calling OnDevicesRevoked")
+		}
+	})
+
+	t.Run("Disable", func(t *testing.T) {
+		e := newEnv(t)
+		admin, _ := e.store.Enable("test")
+		_ = pairDevice(t, e, admin)
+		var log revokeLog
+		e.store.OnDevicesRevoked = log.hook
+		if err := e.store.Disable("test"); err != nil {
+			t.Fatal(err)
+		}
+		if st, _ := e.store.Load(); len(st.Devices) != 0 {
+			t.Fatalf("expected all devices removed on Disable, left %d", len(st.Devices))
+		}
+		if len(log.all()) == 0 {
+			t.Fatal("Disable removed paired devices without calling OnDevicesRevoked")
+		}
+	})
+}

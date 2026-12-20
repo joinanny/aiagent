@@ -1,0 +1,194 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Vulnerability data changes without the code changing, so re-run weekly.
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # gofmt before anything else: a formatting failure is cheap to find and
+      # noisy to review.
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files are not gofmt'd:"; echo "$unformatted"
+            gofmt -d .
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: build
+        run: go build -trimpath ./...
+
+      # -race because the collector caches snapshots behind two mutexes and is
+      # read concurrently by every open browser tab.
+      - name: test
+        run: go test -race -count=1 ./...
+
+      # The tidiness of go.mod is part of the public contract: this module is
+      # meant to have exactly one external dependency.
+      - name: go.mod is tidy
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+  # The service runs on a Mac mini in practice, so the darwin build and the
+  # tests have to pass there too, not only on Linux.
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: go vet
+        run: go vet ./...
+      - name: test
+        run: go test -race -count=1 ./...
+
+  # The relay Worker e2e tests (internal/relayclient, wrangler dev --local)
+  # skip when wrangler is missing; here they must run, or fail
+  # (AIAGENT_REQUIRE_WRANGLER=1). The -run pattern must select EVERY real-Worker
+  # test (Pair/SSE/Revoke/Bridge OverRealWorker and the E2E ones);
+  # TestCIRequiresWrangler checks that against the e2e_*_test.go files. The
+  # -tags browser tests are NOT run here: they need headless Chrome and are
+  # run by hand (docs/V6_RELAY_REVIEW_PACK_STATUS.md section 9).
+  relay-e2e:
+    runs-on: ubuntu-latest
+    env:
+      AIAGENT_REQUIRE_WRANGLER: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: relay/package-lock.json
+      - name: install the relay Worker
+        run: cd relay && npm ci
+      - name: relay unit tests
+        run: cd relay && npm test
+      - name: Worker e2e through the Go client (every real-Worker test, no skip allowed)
+        run: go test -race -count=1 -run 'RealWorker|E2E' -v ./internal/relayclient
+      # Slice V2/W2: the JavaScript relay client. The vector harness replays
+      # internal/relaycrypto/testdata/vectors.json (a failing vector fails CI), the client runs against a
+      # fake relay, and the committed bundle must equal what build.mjs makes from src/.
+      - name: install the JS relay client dependencies
+        run: cd web/relay && npm ci --ignore-scripts
+      - name: JS relay client (V2 vectors, client, bundle)
+        run: cd web/relay && npm test
+      # the JS client's tests under go test, and the JS <-> Go Noise cross-check (needs node and web/relay/node_modules)
+      - name: JS relay client under go test, JS to Go Noise cross-check
+        run: go test -count=1 ./web ./internal/relaycrypto
+
+  # Slice X1: the interop matrix. One local stack (wrangler dev --local + `aiagent serve --relay-noise`), then the
+  # Go client and the Node client (the shipped web client) each run pair, SAS confirm, IK reconnect, /me,
+  # /snapshot, /events and revoke against it, and the script prints the matrix and fails on any red cell. The
+  # Dart row is NOT here: the Dart client lives in the separate aiagentMobile repo (not reachable from this
+  # repo's CI) and its test needs the Flutter SDK, so it runs by hand with AIAGENT_MOBILE_DIR=<checkout>
+  # scripts/relay-interop.sh (docs/V6_RELAY_X1_NOTES.md). The script reports a missing Dart row as SKIPPED, never green.
+  relay-interop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            relay/package-lock.json
+            web/relay/package-lock.json
+      - name: install the relay Worker (real directory, wrangler)
+        run: cd relay && npm ci
+      - name: install the JS relay client dependencies (real directory)
+        run: cd web/relay && npm ci --ignore-scripts
+      - name: interop matrix (Go and Node clients; Dart is manual)
+        env:
+          AIAGENT_INTEROP_ONLY: go,node
+        run: scripts/relay-interop.sh
+
+  # Releases are cut by packaging/release.sh on the owner's Mac, where the
+  # signing key lives; nothing here signs or publishes. This only proves every
+  # platform a release ships still builds, so a broken target shows up in
+  # review instead of at release time.
+  release-targets:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [darwin/arm64, darwin/amd64, linux/amd64, linux/arm64]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: build aiagent and agcmd
+        env:
+          TARGET: ${{ matrix.target }}
+          CGO_ENABLED: "0"
+        run: |
+          export GOOS="${TARGET%/*}" GOARCH="${TARGET#*/}"
+          for b in aiagent agcmd; do
+            go build -trimpath -ldflags "-s -w" -o "dist/$b" "./cmd/$b"
+          done
+          ls -l dist
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          # gitleaks scans history, not just the tip. This repository was
+          # started with a clean history on purpose; this keeps it that way.
+          fetch-depth: 0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

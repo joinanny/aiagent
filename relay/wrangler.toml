@@ -1,0 +1,24 @@
+# aiagent relay v0: transport prototype. Dummy/test payloads only. NOT end-to-end encrypted.
+# No routes, no custom domain: reachable only at https://aiagent-relay-v0.<account>.workers.dev
+# Never deployed by automation; the owner runs `wrangler deploy` to a preview account.
+name = "aiagent-relay-v0"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "RelayRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelayRoom"]
+
+# Connections per IP, writes nothing (same kind of binding as the push relay).
+[[ratelimits]]
+name = "CONNECT_LIMIT"
+namespace_id = "4301"
+simple = { limit = 20, period = 60 }
+
+[observability]
+enabled = false

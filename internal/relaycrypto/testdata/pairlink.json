@@ -1,0 +1,376 @@
+{
+ "comment": "Known answers for the pairing link fragment, read by Go (internal/relaycrypto/pairlink_test.go) and JS (web/relay/test/pairlink-vectors.test.mjs). Generated once from a fixed key set; fragments are checked on the JS side by an independent decoder.",
+ "encoderRefuses": [
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "short_x25519",
+   "relay": "wss://r.example.com",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4000",
+   "name": "long_ed25519",
+   "relay": "wss://r.example.com",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "ticket_without_prefix",
+   "relay": "wss://r.example.com",
+   "ticket": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "ticket_short",
+   "relay": "wss://r.example.com",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "ticket_bad_char",
+   "relay": "wss://r.example.com",
+   "ticket": "pair_AAECA+QFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_empty",
+   "relay": "",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_https",
+   "relay": "https://r.example.com",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_ws_not_loopback",
+   "relay": "ws://r.example.com",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_path",
+   "relay": "wss://r.example.com/x",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_trailing_slash",
+   "relay": "wss://r.example.com/",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_query",
+   "relay": "wss://r.example.com?a=1",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_credentials",
+   "relay": "wss://u:p@r.example.com",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_uppercase_host",
+   "relay": "wss://R.example.com",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_port_zero",
+   "relay": "wss://r.example.com:0",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_port_too_big",
+   "relay": "wss://r.example.com:70000",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_port_leading_zero",
+   "relay": "wss://r.example.com:0443",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_semicolon",
+   "relay": "wss://r.example.com;x",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_quote",
+   "relay": "wss://r.example.com'",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_space",
+   "relay": "wss://r.example.com x",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "relay_wildcard",
+   "relay": "wss://*.example.com",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "name": "ticket_noncanonical_trailing_bits",
+   "relay": "wss://r.example.com",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHhB",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  }
+ ],
+ "parserRefuses": [
+  {
+   "fragment": "v=2&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "version_2"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "name": "duplicate_ticket"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com&r=wss://other.example.com",
+   "name": "duplicate_relay"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA==&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "padded_keys"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "keys_short"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QB&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "keys_noncanonical_trailing_bits"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHhB&r=wss://relay.example.com",
+   "name": "ticket_noncanonical_trailing_bits"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=paix_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "ticket_wrong_prefix"
+  },
+  {
+   "fragment": "v=1&s=JLZC63NCNNIDCYH6UOKWR262OH&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "server_id_uppercase"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262o&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "server_id_short"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=ws://relay.example.com",
+   "name": "relay_ws_not_loopback"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com/x",
+   "name": "relay_path"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&r=wss://relay.example.com",
+   "name": "missing_ticket"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com&z=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "name": "oversize"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair%5FAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "percent_encoded_ticket"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=%77ss://relay.example.com",
+   "name": "percent_encoded_scheme"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com+",
+   "name": "plus_sign"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=ws\ts://relay.example.com",
+   "name": "tab_inside_relay"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com\u0000",
+   "name": "nul_at_end"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "del_character"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com&z=1",
+   "name": "extra_field"
+  },
+  {
+   "fragment": "v=1&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&s=jlzc63ncnnidcyh6uokwr262oh&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "fields_reordered"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com\\",
+   "name": "backslash"
+  },
+  {
+   "fragment": "https://evil.example/path?x=1#v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "prefix_with_path_and_query"
+  },
+  {
+   "fragment": "https://user:pw@aiagent.example.com/#v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "prefix_with_credentials"
+  },
+  {
+   "fragment": "http://aiagent.example.com/#v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "prefix_http_not_loopback"
+  },
+  {
+   "fragment": "https://AIAGENT.example.com/#v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "prefix_uppercase_host"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA\n&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "newline_inside"
+  },
+  {
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA &t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "space_inside"
+  }
+ ],
+ "relayAccepts": [
+  "wss://relay.example.com",
+  "wss://relay.example.com:8443",
+  "wss://a-b.c1.example.org:65535",
+  "ws://127.0.0.1:8787",
+  "ws://localhost:1",
+  "ws://[::1]:8787"
+ ],
+ "relayRefuses": [
+  "wss://relay.example.com\u0000",
+  "wss://rel\tay.example.com",
+  "wss://relay.example.com.",
+  "wss://relay..example.com",
+  "wss://-relay.example.com",
+  "wss://relay.example.com:443",
+  "wss://xn--rlay-v4d.example.com",
+  "wss://relay_x.example.com",
+  "wss://relay.example.com%2eevil.com",
+  "ws://localhost.",
+  "ws://[::1]",
+  "ws://[::ffff:7f00:1]:1",
+  "wss://[2001:db8::1]:443",
+  "wss://1.2.3.4",
+  "wss://127.0.0.1",
+  "wss://[::1]:1",
+  "wss://999.999.999.999",
+  "wss://a:b",
+  "wss://ａ.example.com",
+  "wss://relay.example.com:00443",
+  "wss://RELAY.example.com",
+  "wss://relay.example.com/",
+  "wss://relay.example.com\\",
+  "wss://rеlay.example.com",
+  "wss://münchen.example",
+  "wss://0x7f.1",
+  "ws://127.1:1",
+  "ws://LOCALHOST:1",
+  "ws://localhost.:1",
+  "ws://0:1",
+  "ws://127.0.0.1:80",
+  "ws://127.0.0.1",
+  "wss://relay",
+  "WSS://relay.example.com",
+  "wss://relay.example.com?x=1",
+  "wss://u:p@relay.example.com",
+  "wss://relay.example.com:0",
+  "wss://relay.example.com:65536",
+  "https://relay.example.com",
+  "wss://relay.example.com:8443/x",
+  "wss://relay.example.com 1",
+  "wss://relay.example.com+x",
+  "wss://relay.example.com"
+ ],
+ "valid": [
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&r=wss://relay.example.com",
+   "name": "wss_host",
+   "relay": "wss://relay.example.com",
+   "relayParsed": "wss://relay.example.com",
+   "serverId": "jlzc63ncnnidcyh6uokwr262oh",
+   "ticket": "pair_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "6465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283",
+   "fragment": "v=1&s=nwnoswcqco2fxqlzqfmts3znn3&k=yMnKy8zNzs_Q0dLT1NXW19jZ2tvc3d7f4OHi4-Tl5udkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw&t=pair_4OHi4-Tl5ufo6err7O3u7_Dx8vP09fb3-Pn6-_z9_v8&r=wss://relay.example.com:8443",
+   "name": "wss_host_port",
+   "relay": "wss://relay.example.com:8443",
+   "relayParsed": "wss://relay.example.com:8443",
+   "serverId": "nwnoswcqco2fxqlzqfmts3znn3",
+   "ticket": "pair_4OHi4-Tl5ufo6err7O3u7_Dx8vP09fb3-Pn6-_z9_v8",
+   "x25519": "c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7"
+  },
+  {
+   "ed25519": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+   "fragment": "v=1&s=jlzc63ncnnidcyh6uokwr262oh&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA&t=pair_QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8&r=ws://127.0.0.1:8787",
+   "name": "ws_loopback_port",
+   "relay": "ws://127.0.0.1:8787",
+   "relayParsed": "ws://127.0.0.1:8787",
+   "serverId": "jlzc63ncnnidcyh6uokwr262oh",
+   "ticket": "pair_QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  {
+   "ed25519": "6465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283",
+   "fragment": "v=1&s=nwnoswcqco2fxqlzqfmts3znn3&k=yMnKy8zNzs_Q0dLT1NXW19jZ2tvc3d7f4OHi4-Tl5udkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw&t=pair_gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8&r=ws://[::1]:8787",
+   "name": "ws_ipv6_loopback",
+   "relay": "ws://[::1]:8787",
+   "relayParsed": "ws://[::1]:8787",
+   "serverId": "nwnoswcqco2fxqlzqfmts3znn3",
+   "ticket": "pair_gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8",
+   "x25519": "c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7"
+  },
+  {
+   "ed25519": "6465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283",
+   "fragment": "v=1&s=k7w2ekrdnxfe3gqoox3tvjf45u&k=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyBkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw&t=pair_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&r=ws://localhost:8787",
+   "name": "ws_localhost",
+   "relay": "ws://localhost:8787",
+   "relayParsed": "ws://localhost:8787",
+   "serverId": "k7w2ekrdnxfe3gqoox3tvjf45u",
+   "ticket": "pair_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "x25519": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  }
+ ],
+ "version": 1
+}

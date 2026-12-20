@@ -1,0 +1,247 @@
+package relaymux
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"io"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// All peers and transports in this file are local test harness objects.
+func TestReviewA2QueueBoundOnHandlerErrors(t *testing.T) {
+	a, b := newMemPair(0) // peer sends requests but does not drain responses
+	c, err := NewConn(RoleServer, a, &plainSealer{}, Options{Limits: Limits{MaxQueue: 4}, Handler: func(_ context.Context, s *Stream) { _ = s.Reset(CodeRoute) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { closeAndWait(t, c); b.Close() })
+	rp := &rawPeer{t: t, tr: b, sl: &plainSealer{}}
+	for id := uint32(1); id < 33; id += 2 {
+		rp.send(hdrF(id, true, "{}"))
+		waitFor(t, "handler retirement", func() bool { c.mu.Lock(); defer c.mu.Unlock(); return c.closed || c.maxID == id && len(c.streams) == 0 })
+		if c.Err() != nil {
+			break
+		}
+	}
+	c.mu.Lock()
+	queued, cap, closed := len(c.outq), c.lim.MaxQueue, c.closed
+	c.mu.Unlock()
+	if !closed && queued > cap {
+		t.Fatalf("queue grew to %d frames with MaxQueue=%d; peer-triggered handler errors bypass the cap", queued, cap)
+	}
+}
+
+func TestReviewA2NeverOpenedLowerID(t *testing.T) {
+	for _, f := range []Frame{cancelF(1), errF(1, CodeRoute), wuF(1, 1)} {
+		t.Run(f.KindNameForReview(), func(t *testing.T) {
+			c, rp := startServer(t, Options{Handler: func(ctx context.Context, s *Stream) { <-ctx.Done() }})
+			rp.send(hdrF(5, true, "{}")) // 1 and 3 were never opened
+			rp.send(f)
+			rp.send(Frame{Kind: KindPing, Body: []byte("12345678")})
+			got := rp.until(func(f Frame) bool { return f.Kind == KindPong || f.Kind == KindError && f.StreamID == 0 })
+			if got.Kind == KindPong {
+				t.Fatalf("accepted control frame for never-opened id 1 below maxID 5; Err=%v", c.Err())
+			}
+		})
+	}
+}
+func (f Frame) KindNameForReview() string {
+	switch f.Kind {
+	case KindCancel:
+		return "cancel"
+	case KindError:
+		return "error"
+	default:
+		return "window_update"
+	}
+}
+
+func TestReviewA2LoweredFrameBodyRejectsLocalHeaders(t *testing.T) {
+	c, rp := startClient(t, Options{Limits: Limits{MaxFrameBody: 8}})
+	if _, err := c.Open(context.Background(), []byte("123456789"), true); err != nil {
+		return
+	}
+	got := rp.until(func(f Frame) bool { return f.Kind == KindHeaders })
+	if len(got.Body) > c.lim.MaxFrameBody {
+		t.Fatalf("Open emitted %d-byte HEADERS with MaxFrameBody=%d; identically configured peer rejects it", len(got.Body), c.lim.MaxFrameBody)
+	}
+}
+
+func TestReviewA2EarlyResponseSurvivesRequestCancellation(t *testing.T) {
+	c, _ := startPair(t, Limits{}, func(ctx context.Context, s *Stream) {
+		if err := s.WriteHeaders([]byte(`{"status":413}`), false); err != nil {
+			return
+		}
+		_, _ = s.Write([]byte("request refused"))
+	})
+	s, err := c.Open(ctx2s(t), []byte("{}"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Let the handler's END and automatic CANCEL both arrive before consuming.
+	waitFor(t, "terminal response", func() bool { c.mu.Lock(); defer c.mu.Unlock(); return s.err != nil || s.finished })
+	body, err := io.ReadAll(s)
+	if err != nil || string(body) != "request refused" {
+		t.Fatalf("completed response lost when handler cancels unfinished upload: body=%q err=%v", body, err)
+	}
+}
+
+func TestReviewA2FinishedReadDoesNotRestartIdleTimer(t *testing.T) {
+	c, rp := startClient(t, Options{})
+	s, err := c.Open(ctx2s(t), []byte("{}"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rp.send(hdrF(s.ID(), false, "{}"))
+	rp.send(dataF(s.ID(), true, []byte("x")))
+	waitFor(t, "finished stream", func() bool { c.mu.Lock(); defer c.mu.Unlock(); return s.finished })
+	if _, err := io.ReadAll(s); err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	restarted := s.idle.Stop()
+	c.mu.Unlock()
+	if restarted {
+		t.Fatal("reading a retired stream restarted its 5-minute timer, retaining the Stream and Conn after completion")
+	}
+}
+
+// Receipt-credit regression: four stalled request readers must not block a fifth.
+func TestReviewA2FourSlowReadersLeaveConnectionCredit(t *testing.T) {
+	c, rp := startServer(t, Options{Handler: func(ctx context.Context, s *Stream) { <-ctx.Done() }})
+	for id := uint32(1); id <= 7; id += 2 {
+		rp.send(hdrF(id, false, "{}"))
+		rp.send(dataF(id, false, make([]byte, MaxBody)))
+		rp.send(dataF(id, false, make([]byte, (64<<10)-MaxBody)))
+	}
+	rp.send(hdrF(9, false, "{}"))
+	rp.send(dataF(9, false, []byte("x")))
+	rp.send(Frame{Kind: KindPing, Body: []byte("12345678")})
+	rp.until(func(f Frame) bool { return f.Kind == KindPong })
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || len(c.streams[9].chunks) != 1 {
+		t.Fatalf("fifth stream stalled or closed: %v", c.err)
+	}
+}
+
+func TestReviewA2TombQueueCompactsAfterDrops(t *testing.T) {
+	c, _ := startClient(t, Options{Limits: Limits{MaxTombstones: 4}})
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for id := uint32(1); id < 2001; id += 2 {
+		c.addTombLocked(id)
+		c.dropTombLocked(id)
+	}
+	if len(c.tombQ) > 2*c.lim.MaxTombstones+16 {
+		t.Fatalf("tombQ grew: %d", len(c.tombQ))
+	}
+}
+
+// Stateful, bounded harness: validly encoded frames with arbitrary ordering and
+// ids exercise dispatch and teardown, with no sockets or external peers.
+func FuzzReviewA2Conn(f *testing.F) {
+	f.Add([]byte{1, 1, 0, 2, 1, 0, 4, 1, 0})
+	f.Add([]byte{1, 5, 1, 3, 1, 0, 5, 5, 0})
+	f.Fuzz(func(t *testing.T, b []byte) {
+		a, peer := newMemPair(256)
+		c, err := NewConn(RoleServer, a, &plainSealer{}, Options{Limits: Limits{MaxQueue: 32, MaxTombstones: 4}, Handler: func(ctx context.Context, s *Stream) { <-ctx.Done() }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { closeAndWait(t, c); peer.Close() }()
+		for i := 0; i+2 < len(b) && i < 192; i += 3 {
+			id := uint32(b[i+1]) | 1
+			var frame Frame
+			switch b[i] % 7 {
+			case 0:
+				frame = hdrF(id, b[i+2]&1 != 0, "{}")
+			case 1:
+				frame = dataF(id, b[i+2]&1 != 0, []byte{b[i+2]})
+			case 2:
+				frame = wuF(id, uint32(b[i+2])+1)
+			case 3:
+				frame = cancelF(id)
+			case 4:
+				frame = errF(id, Code(b[i+2]%7+1))
+			case 5:
+				frame = wuF(0, uint32(b[i+2])+1)
+			case 6:
+				frame = Frame{Kind: KindPing, Body: []byte("12345678")}
+			}
+			plain, err := frame.Append(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wire := append([]byte{1, 16}, plain...)
+			wire = append(wire, make([]byte, tagLen)...)
+			if !c.handleWire(wire) {
+				break
+			}
+			c.mu.Lock()
+			bad := c.recvAvail < 0 || c.recvAvail > int64(c.lim.ConnWindow) || c.sendWin < 0 || c.sendWin > MaxWindowUpdate || len(c.tomb) > c.lim.MaxTombstones || len(c.tombQ) > 2*c.lim.MaxTombstones+16
+			c.mu.Unlock()
+			if bad {
+				t.Fatal("state accounting invariant failed")
+			}
+		}
+	})
+}
+
+func TestReviewA2PlanHeaderLengthMatchesCodec(t *testing.T) {
+	plan, err := os.ReadFile("../../docs/V6_RELAY_PHASE1.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if HeaderLen == 6 && strings.Contains(string(plan), "7-byte mux header") {
+		t.Fatal("phase-plan prose says 7-byte mux header; codec and v2 vectors use 6")
+	}
+}
+
+func TestReviewA2ConcurrentWritesAreContiguous(t *testing.T) {
+	c, _ := startPair(t, Limits{MaxFrameBody: 16, StreamWindow: 32, ConnWindow: 64}, echo)
+	s, err := c.Open(ctx2s(t), []byte("{}"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := bytes.Repeat([]byte("a"), 100), bytes.Repeat([]byte("b"), 100)
+	var wg sync.WaitGroup
+	for _, p := range [][]byte{a, b} {
+		wg.Add(1)
+		go func(p []byte) {
+			defer wg.Done()
+			if _, err := s.Write(p); err != nil {
+				t.Error(err)
+			}
+		}(p)
+	}
+	wg.Wait()
+	if err := s.CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(s)
+	if err != nil || !bytes.Equal(got, append(append([]byte{}, a...), b...)) && !bytes.Equal(got, append(append([]byte{}, b...), a...)) {
+		t.Fatalf("interleaved writes or lost bytes: %q %v", got, err)
+	}
+}
+
+func TestReviewA2FailedOpenPreventsLaterSeal(t *testing.T) {
+	dev, srv := noisePair(t)
+	defer dev.Close()
+	defer srv.Close()
+	ct, err := dev.SealAD(nil, []byte("old v1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.OpenAD(dataAD[:], ct); !errors.Is(err, relaycrypto.ErrFrameAuth) {
+		t.Fatalf("empty AD accepted: %v", err)
+	}
+	if _, err := srv.SealAD(dataAD[:], []byte("after failure")); !errors.Is(err, relaycrypto.ErrSessionClosed) {
+		t.Fatalf("Seal after failed Open: %v", err)
+	}
+}

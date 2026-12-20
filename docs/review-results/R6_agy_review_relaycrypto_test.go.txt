@@ -1,0 +1,246 @@
+package relaycrypto
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// F1: DeviceStore.Revoke / Server.RevokeDevice mutates memory before persisting,
+// so retrying after a transient write error hits !r.RevokedAt.IsZero() and returns
+// (false, nil) without writing to disk. On restart the revoked device is active again.
+func TestReviewR6RevokeRetryAfterPersistFailureDoesNotPersist(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	dir := t.TempDir()
+	id, err := GenerateServerIdentity(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, _ := newStoreServer(t, dir, id)
+	d := deviceFor(t, id)
+	if _, err := srv.AllowBoundDevice(d.static.Public, DeviceBinding{
+		DeviceID:  "aaaaaaaaaaaa",
+		Name:      "Phone A",
+		TokenHash: tokenHashOf("tok-a"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate transient write failure (read-only state dir).
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	known, err := srv.RevokeDevice(d.Hash())
+	if !known || err == nil {
+		_ = os.Chmod(dir, 0o700)
+		t.Fatalf("first RevokeDevice = (%v, %v), want (true, error)", known, err)
+	}
+
+	// Disk recovers; caller retries RevokeDevice as documented.
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, retryErr := srv.RevokeDevice(d.Hash()); retryErr != nil {
+		t.Fatalf("retry RevokeDevice returned unexpected error: %v", retryErr)
+	}
+
+	// Restart server from the same directory: device must stay revoked.
+	srv2, _ := newStoreServer(t, dir, id)
+	if srv2.IsAllowed(d.Hash()) {
+		t.Fatal("revoked device was resurrected after retry returned nil error and server restarted")
+	}
+	if err := ik(t, srv2, d); !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("IK after restart = %v, want ErrNotAllowed", err)
+	}
+}
+
+// F2: DeviceStore has no file lock or reload/CAS check; a concurrent process/writer
+// calling Put or Touch overwrites another process's Revoke on disk.
+func TestReviewR6ConcurrentStoreWritersClobberRevoke(t *testing.T) {
+	dir := t.TempDir()
+	stInit, err := OpenDeviceStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubA, hA := testDevicePub(t)
+	pubB, hB := testDevicePub(t)
+	if err := stInit.Put(hA, rec(pubA, "aaaaaaaaaaaa", "tok-a")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Two processes open the same state directory.
+	procA, err := OpenDeviceStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	procB, err := OpenDeviceStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Process A revokes device A and writes relay-devices.json.
+	if _, err := procA.Revoke(hA); err != nil {
+		t.Fatal(err)
+	}
+	// Process B (holding a stale snapshot) adds device B and overwrites relay-devices.json.
+	if err := procB.Put(hB, rec(pubB, "bbbbbbbbbbbb", "tok-b")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reload from disk: device A must remain revoked.
+	reloaded, err := OpenDeviceStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rA, ok := reloaded.Get(hA)
+	if !ok || rA.RevokedAt.IsZero() {
+		t.Fatalf("device A revocation was clobbered by concurrent writer: %+v", rA)
+	}
+}
+
+// F3: MarkRelayRemoved clears RelayPending in memory before persisting, so retrying
+// after a transient write failure silently returns nil without writing to disk.
+func TestReviewR6MarkRelayRemovedRetryAfterWriteFailureDoesNotPersist(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	dir := t.TempDir()
+	st, err := OpenDeviceStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, h := testDevicePub(t)
+	if err := st.Put(h, rec(pub, "aaaaaaaaaaaa", "tok-a")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Revoke(h); err != nil {
+		t.Fatal(err)
+	}
+
+	// Transient write error during MarkRelayRemoved.
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MarkRelayRemoved(h); err == nil {
+		_ = os.Chmod(dir, 0o700)
+		t.Fatal("MarkRelayRemoved succeeded on read-only dir")
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Retry once writable: returns nil without persisting!
+	if err := st.MarkRelayRemoved(h); err != nil {
+		t.Fatalf("retry MarkRelayRemoved: %v", err)
+	}
+	st2, err := OpenDeviceStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := st2.PendingRelayRemovals(); len(got) != 0 {
+		t.Fatalf("after nil-error retry of MarkRelayRemoved, disk still has pending=%v", got)
+	}
+}
+
+// F4: validateRecord accepts inconsistent state (RelayPending=true on an active
+// record with zero RevokedAt) and empty DeviceID (unrevocable via ByDeviceID).
+func TestReviewR6ValidateRecordAcceptsInconsistentRelayPendingAndEmptyDeviceID(t *testing.T) {
+	dir := t.TempDir()
+	pub, h := testDevicePub(t)
+	r := rec(pub, "", "tok-a") // empty DeviceID
+	r.CreatedAt = time.Now().UTC()
+	r.LastSeen = r.CreatedAt
+	r.RelayPending = true // inconsistent: active (RevokedAt is zero) yet RelayPending is true
+
+	data, err := json.MarshalIndent(deviceFile{
+		Version: deviceStoreVersion,
+		Devices: map[string]DeviceRecord{h: r},
+	}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, DeviceStoreFile)
+	if err := os.WriteFile(p, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := OpenDeviceStore(dir)
+	if err == nil {
+		t.Fatalf("OpenDeviceStore accepted inconsistent active+RelayPending record with empty DeviceID: active=%v pending=%v",
+			st.ActiveHashes(), st.PendingRelayRemovals())
+	}
+}
+
+type barrierRand struct {
+	entered chan struct{}
+	release chan struct{}
+	once    bool
+}
+
+func (b *barrierRand) Read(p []byte) (int, error) {
+	if !b.once {
+		b.once = true
+		close(b.entered)
+		<-b.release
+	}
+	return rand.Read(p)
+}
+
+// Deterministic proof of the AcceptReconnect allowlist recheck window (lines 358-362).
+// Passes on current code; deterministically catches Mutation 2b (which the existing
+// TestRevokeDuringHandshakeYieldsNoSession missed).
+func TestReviewR6AcceptReconnectRecheckDeterministic(t *testing.T) {
+	id, err := GenerateServerIdentity(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	br := &barrierRand{entered: make(chan struct{}), release: make(chan struct{})}
+	st, err := OpenDeviceStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := NewServer(id, Options{Store: st, Rand: br})
+	d := deviceFor(t, id)
+	if _, err := srv.AllowBoundDevice(d.static.Public, DeviceBinding{
+		DeviceID:  "aaaaaaaaaaaa",
+		Name:      "P",
+		TokenHash: tokenHashOf("t"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, m1, err := d.StartReconnect()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var sess *Session
+	var acceptErr error
+	done := make(chan struct{})
+	go func() {
+		_, sess, acceptErr = srv.AcceptReconnect(m1)
+		close(done)
+	}()
+
+	// Wait until AcceptReconnect has passed its first allowlist check and entered hs.WriteMessage.
+	<-br.entered
+	// Revoke deterministically inside the TOCTOU window (after first allow check, before second).
+	if known, err := srv.RevokeDevice(d.Hash()); !known || err != nil {
+		close(br.release)
+		t.Fatalf("RevokeDevice = (%v, %v)", known, err)
+	}
+	close(br.release)
+	<-done
+
+	if !errors.Is(acceptErr, ErrNotAllowed) {
+		t.Fatalf("AcceptReconnect err = %v, want ErrNotAllowed", acceptErr)
+	}
+	if sess != nil {
+		if _, err := sess.Seal([]byte("x")); err == nil {
+			t.Fatal("a session survived deterministic revoke in the AcceptReconnect window")
+		}
+	}
+}

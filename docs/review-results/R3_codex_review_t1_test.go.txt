@@ -1,0 +1,125 @@
+package relayclient
+
+import (
+	"context"
+	"encoding/json"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+)
+
+// These are local regression tests only; no sockets or external services.
+func TestR3GenerationWrapCannotResurrectClosedHandshake(t *testing.T) {
+	r := newHandlerRig(t)
+	g := &genGate{}
+	for i := range g.entered {
+		g.entered[i], g.release[i] = make(chan struct{}), make(chan struct{})
+	}
+	r.srv = relaycrypto.NewServer(r.id, relaycrypto.Options{Rand: g})
+	k, err := relaycrypto.GenerateDeviceKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = r.srv.AllowDevice(k.Public); err != nil {
+		t.Fatal(err)
+	}
+	r.dev, err = relaycrypto.NewDevice(k, r.id.ServerID(), r.id.StaticPublic(), r.id.SigningPublic(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.h.Server = r.srv
+	r.h.gen = ^uint64(0)
+	defer r.srv.Revoke(r.dev.Hash())
+	_, m1, err := r.dev.StartReconnect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		b   []byte
+		err error
+	}
+	done := make(chan result, 1)
+	go func() { b, e := r.h.Serve(7, m1); done <- result{b, e} }()
+	genWait(t, g.entered[0])
+	r.h.Closed(7)
+	close(g.release[0])
+	got := <-done
+	defer r.h.Closed(7)
+	if got.err == nil || len(got.b) != 0 {
+		t.Fatalf("closed handshake resurrected at counter wrap: reply=%d err=%v", len(got.b), got.err)
+	}
+}
+
+func TestR3CanceledOpenDoesNotWaitForClosedCallback(t *testing.T) {
+	h := &genDelayedCloser{NoiseHandler: &NoiseHandler{}, entered: make(chan struct{}), release: make(chan struct{})}
+	c := &Client{Handler: h}
+	c.defaults()
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &session{c: c, conn: newFakeConn(), ctx: ctx, cancel: cancel, conns: map[uint32]*connState{}}
+	s.open(7)
+	done := make(chan struct{})
+	go func() { s.open(7); close(done) }()
+	genWait(t, h.entered)
+	cancel()
+	returned := false
+	select {
+	case <-done:
+		returned = true
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(h.release)
+	genWait(t, done)
+	s.drop(7, false)
+	s.wg.Wait()
+	if !returned {
+		t.Fatal("open/read-loop remained in Closed after session cancellation")
+	}
+}
+
+// Model the relay's id-only close routing. The relay has already installed
+// the replacement when it sends its open event, before the client handles it.
+type r3RelayConn struct {
+	*fakeConn
+	replacementAlive atomic.Bool
+}
+
+func (f *r3RelayConn) Write(ctx context.Context, typ MsgType, b []byte) error {
+	var m struct {
+		Op   string `json:"op"`
+		Conn uint32 `json:"conn"`
+	}
+	if typ == Text && json.Unmarshal(b, &m) == nil && m.Op == "close" && m.Conn == 7 {
+		f.replacementAlive.Store(false)
+	}
+	return f.fakeConn.Write(ctx, typ, b)
+}
+
+func TestR3OldCloseCannotCloseRelaySideReplacement(t *testing.T) {
+	h := &genDelayedCloser{NoiseHandler: &NoiseHandler{}, entered: make(chan struct{}), release: make(chan struct{})}
+	c := &Client{Handler: h}
+	c.defaults()
+	ctx, cancel := context.WithCancel(context.Background())
+	f := &r3RelayConn{fakeConn: newFakeConn()}
+	s := &session{c: c, conn: f, ctx: ctx, cancel: cancel, conns: map[uint32]*connState{}}
+	s.open(7)
+	s.mu.Lock()
+	old := s.conns[7]
+	s.mu.Unlock()
+	dropped := make(chan struct{})
+	go func() { s.dropConn(7, old, true); close(dropped) }()
+	genWait(t, h.entered)
+	f.replacementAlive.Store(true)
+	opened := make(chan struct{})
+	go func() { s.control([]byte(`{"op":"open","conn":7}`)); close(opened) }()
+	close(h.release)
+	genWait(t, dropped)
+	genWait(t, opened)
+	s.drop(7, false)
+	cancel()
+	s.wg.Wait()
+	if !f.replacementAlive.Load() {
+		t.Fatal("old id-only close reached relay after relay-side replacement existed")
+	}
+}

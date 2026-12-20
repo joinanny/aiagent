@@ -1,0 +1,15 @@
+#!/bin/sh
+# Fake claude for tests: records argv and the settings file, echoes a JSON result
+# that (deliberately) contains the key read through apiKeyHelper, to test redaction.
+out="$FAKE_CLAUDE_DIR"
+printf '%s\n' "$@" > "$out/argv.txt"
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "--settings" ]; then cp "$a" "$out/settings.json"; helper=$(sed -n 's/.*"apiKeyHelper": *"\(.*\)",\{0,1\}$/\1/p' "$a"); fi
+  prev="$a"
+done
+cat > "$out/stdin.txt"
+env > "$out/env.txt"
+leak=""
+if [ -n "$helper" ]; then leak=$(sh -c "$(printf '%s' "$helper" | sed 's/\\"/"/g')"); fi
+printf '{"type":"result","is_error":false,"result":"done %s","total_cost_usd":0.25,"num_turns":3}' "$leak"

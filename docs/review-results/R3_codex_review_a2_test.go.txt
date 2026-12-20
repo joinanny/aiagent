@@ -1,0 +1,67 @@
+package relaymux
+
+import (
+	"context"
+	"errors"
+	"io"
+	"testing"
+)
+
+func TestR3CancelBeforeEndAbortsResponse(t *testing.T) {
+	c, rp := startClient(t, Options{})
+	s, err := c.Open(ctx2s(t), []byte("{}"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rp.send(hdrF(s.ID(), false, "{}"))
+	rp.send(dataF(s.ID(), false, []byte("partial")))
+	rp.send(cancelF(s.ID()))
+	waitFor(t, "cancel", func() bool { c.mu.Lock(); defer c.mu.Unlock(); return s.err != nil })
+	if b, err := io.ReadAll(s); len(b) != 0 || !errors.Is(err, ErrCanceledByPeer) {
+		t.Fatalf("response after pre-END CANCEL: %q, %v", b, err)
+	}
+	rp.send(dataF(s.ID(), true, []byte("rest")))
+	rp.expectFatal(CodeProto)
+}
+
+func TestR3PostEndCancelStopsUploadPreservesResponse(t *testing.T) {
+	c, rp := startClient(t, Options{})
+	s, err := c.Open(ctx2s(t), []byte("{}"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rp.send(hdrF(s.ID(), false, "{}"))
+	rp.send(dataF(s.ID(), true, []byte("complete")))
+	rp.send(cancelF(s.ID()))
+	waitFor(t, "finish", func() bool { c.mu.Lock(); defer c.mu.Unlock(); return s.finished })
+	if n, err := s.Write([]byte("upload")); n != 0 || !errors.Is(err, ErrCanceledByPeer) {
+		t.Fatalf("write after upload CANCEL: %d, %v", n, err)
+	}
+	if b, err := io.ReadAll(s); string(b) != "complete" || err != nil {
+		t.Fatalf("response: %q, %v", b, err)
+	}
+}
+
+func TestR3SkippedIDsNeverEvicted(t *testing.T) {
+	c, rp := startServer(t, Options{Limits: Limits{MaxTombstones: 2}, Handler: func(ctx context.Context, s *Stream) { <-ctx.Done() }})
+	rp.send(hdrF(5, true, "{}")) // both remembered slots occupied
+	rp.send(hdrF(7, true, "{}")) // sequential progress does not evict skips
+	rp.send(cancelF(1))
+	rp.expectFatal(CodeProto)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.skipped) != 2 {
+		t.Fatalf("skips changed: %v", c.skipped)
+	}
+}
+
+func TestR3ResponseHeaderFrameCap(t *testing.T) {
+	got := make(chan error, 1)
+	_, rp := startServer(t, Options{Limits: Limits{MaxFrameBody: 8}, Handler: func(_ context.Context, s *Stream) {
+		got <- s.WriteHeaders([]byte("123456789"), true)
+	}})
+	rp.send(hdrF(1, true, "{}"))
+	if err := <-got; !errors.Is(err, ErrHeaderTooLarge) {
+		t.Fatalf("oversized response headers: %v", err)
+	}
+}

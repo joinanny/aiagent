@@ -1,0 +1,171 @@
+package relayclient
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+)
+
+type round2Gate struct {
+	calls   atomic.Int32
+	entered [2]chan struct{}
+	release [2]chan struct{}
+}
+
+func (g *round2Gate) Read(p []byte) (int, error) {
+	n := int(g.calls.Add(1)) - 1
+	if n < 2 {
+		close(g.entered[n])
+		<-g.release[n]
+	}
+	return rand.Read(p)
+}
+func round2Wait(t *testing.T, ch <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(3 * time.Second):
+		t.Fatal("barrier timed out")
+	}
+}
+
+func TestReviewOverlappingHandshakeGenerations(t *testing.T) {
+	r := newHandlerRig(t)
+	g := &round2Gate{}
+	for i := range g.entered {
+		g.entered[i] = make(chan struct{})
+		g.release[i] = make(chan struct{})
+	}
+	r.srv = relaycrypto.NewServer(r.id, relaycrypto.Options{Rand: g})
+	k, err := relaycrypto.GenerateDeviceKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = r.srv.AllowDevice(k.Public); err != nil {
+		t.Fatal(err)
+	}
+	r.dev, err = relaycrypto.NewDevice(k, r.id.ServerID(), r.id.StaticPublic(), r.id.SigningPublic(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.h.Server = r.srv
+	defer r.srv.Revoke(r.dev.Hash())
+	_, m1, err := r.dev.StartReconnect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, mNew, err := r.dev.StartReconnect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		b   []byte
+		err error
+	}
+	oldDone, newDone := make(chan result, 1), make(chan result, 1)
+	go func() { b, e := r.h.Serve(7, m1); oldDone <- result{b, e} }()
+	round2Wait(t, g.entered[0])
+	r.h.Closed(7)
+	go func() { b, e := r.h.Serve(7, mNew); newDone <- result{b, e} }()
+	round2Wait(t, g.entered[1])
+	close(g.release[0])
+	old := <-oldDone
+	close(g.release[1])
+	newer := <-newDone
+	if old.err == nil || len(old.b) != 0 {
+		t.Errorf("old generation returned %d bytes, err=%v", len(old.b), old.err)
+	}
+	if newer.err != nil {
+		t.Errorf("legitimate replacement rejected: %v", newer.err)
+	}
+	r.h.Closed(7)
+}
+
+type round2DelayedCloser struct {
+	*NoiseHandler
+	entered, release chan struct{}
+	once             atomic.Bool
+}
+
+func (h *round2DelayedCloser) Closed(id uint32) {
+	if h.once.CompareAndSwap(false, true) {
+		close(h.entered)
+		<-h.release
+	}
+	h.NoiseHandler.Closed(id)
+}
+func TestReviewDelayedDropCannotCloseReplacement(t *testing.T) {
+	r := newHandlerRig(t)
+	h := &round2DelayedCloser{NoiseHandler: r.h, entered: make(chan struct{}), release: make(chan struct{})}
+	c := &Client{Handler: h}
+	c.defaults()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := &session{c: c, conn: newFakeConn(), ctx: ctx, cancel: cancel, conns: map[uint32]*connState{}}
+	s.open(7)
+	s.mu.Lock()
+	old := s.conns[7]
+	s.mu.Unlock()
+	done := make(chan struct{})
+	go func() { s.dropConn(7, old, true); close(done) }()
+	round2Wait(t, h.entered)
+	s.open(7)
+	r.open(t, 7)
+	replacement := r.h.conns[7]
+	close(h.release)
+	round2Wait(t, done)
+	if r.h.conns[7] != replacement {
+		t.Error("old drop callback removed replacement Noise session")
+	}
+	if _, err := replacement.Seal(nil); err != nil {
+		t.Errorf("replacement closed: %v", err)
+	}
+	for _, f := range s.conn.(*fakeConn).written() {
+		var m struct {
+			Op   string `json:"op"`
+			Conn uint32 `json:"conn"`
+		}
+		if f.t == Text && json.Unmarshal(f.b, &m) == nil && m.Op == "close" && m.Conn == 7 {
+			t.Error("old drop sent relay close after replacement was installed")
+		}
+	}
+	s.drop(7, false)
+	cancel()
+	s.wg.Wait()
+}
+
+func TestReviewStartupFailureMustNotSkip(t *testing.T) {
+	t.Setenv("AIAGENT_REQUIRE_WRANGLER", "")
+	skipped := false
+	t.Run("worker_startup_failure", func(st *testing.T) {
+		st.Cleanup(func() { skipped = st.Skipped() })
+		unavailable(st, "the relay Worker exited at start-up: synthetic startup failure")
+	})
+	if skipped {
+		t.Fatal("Worker startup failure silently skips with the repository CI/default environment")
+	}
+}
+
+func TestReviewReplayFIFOAndConnectionChurn(t *testing.T) {
+	r := newHandlerRig(t)
+	_, first := r.open(t, 1)
+	r.h.Closed(1)
+	for i := 0; i < maxSeenM1; i++ {
+		r.open(t, 1)
+		r.h.Closed(1)
+	}
+	if len(r.h.seen) != maxSeenM1 || len(r.h.order) != maxSeenM1 || len(r.h.pending) != 0 || len(r.h.conns) != 0 {
+		t.Fatalf("unexpected retained state: seen=%d order=%d pending=%d conns=%d", len(r.h.seen), len(r.h.order), len(r.h.pending), len(r.h.conns))
+	}
+	// Document the bounded cache's intentional limit: an evicted M1 costs
+	// another handshake, but conveys no transport-key possession.
+	if _, err := r.h.Serve(1, first); err != nil {
+		t.Fatalf("evicted M1: %v", err)
+	}
+	r.h.Closed(1)
+}

@@ -1,0 +1,53 @@
+      1 +  line 1 of the diff;
+      2 +  line 2 of the diff;
+      3 +  line 3 of the diff;
+      4 +  line 4 of the diff;
+      5 +  line 5 of the diff;
+      6 +  line 6 of the diff;
+      7 +  line 7 of the diff;
+      8 +  line 8 of the diff;
+      9 +  line 9 of the diff;
+      10 +  line 10 of the diff;
+      11 +  line 11 of the diff;
+      12 +  line 12 of the diff;
+      13 +  line 13 of the diff;
+      14 +  line 14 of the diff;
+      15 +  line 15 of the diff;
+      16 +  line 16 of the diff;
+      17 +  line 17 of the diff;
+      18 +  line 18 of the diff;
+      19 +  line 19 of the diff;
+      20 +  line 20 of the diff;
+      21 +  line 21 of the diff;
+      22 +  line 22 of the diff;
+     … +43 lines
+  ⎿  … +8 files changed
+     site/a.css
+     site/a.html
+     site/a.js
+     +5 more
+  ⎿  (timeout 10m)
+  ⎿  Allowed by auto mode
+
+● Agent "ui: screens" finished · 3m 7s
+
+● Deploy step printed nothing; checking.
+
+  Ran 2 shell commands
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ☐ Windows DL
+
+│ ปุ่มดาวน์โหลด Windows ตอนนี้กดไม่ได้ เพราะรุ่นล่าสุดมีแค่ Linux จะให้แก้แบบไหน?
+
+❯ 1. ถอยหารุ่นล่าสุดที่มี (Recommended)
+     ถ้ารุ่นล่าสุดไม่มีไฟล์ของแพลตฟอร์มนั้น ให้ส่งรุ่นใหม่สุดที่มี
+  2. build MSI ทุกรุ่น
+     ไม่แก้สัญญา build MSI ทุกครั้งที่ออกรุ่น
+  3. ทั้งสองอย่าง
+     ทำ fallback ตอนนี้ และ build MSI ทุกรุ่นเมื่อสะดวก
+  4. Type something.
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

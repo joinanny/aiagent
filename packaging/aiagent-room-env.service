@@ -1,0 +1,25 @@
+; packaging/aiagent-room-env.service — give each room its dev/uat environment
+; files (docs/ENVIRONMENTS.md). Started by the admin service after a change
+; (systemctl start --no-block) and by aiagent-room-env.timer every minute.
+; Root reads the values; each room's files are written by a child process
+; running as that room's user, so root never writes into a room's home.
+[Unit]
+Description=give the rooms their dev and uat environment files
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/bin/aiagent room-env-sync --state-dir /root/.local/state/aiagent
+TimeoutStartSec=120
+NoNewPrivileges=yes
+; only to become each room's user
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+; the rooms' homes (written as each room) and the names-only listing
+ReadWritePaths=/home /etc/aiagent
+; No ProtectKernel*/ProtectControlGroups/RestrictSUIDSGID/LockPersonality:
+; each installs a seccomp filter, and with it the writer's exec as the room's
+; user failed with EPERM on example-host (systemd 257, 2026-11-28). The process
+; can only become a room's user (the capabilities above) and has no network.

@@ -1,0 +1,73 @@
+package relaycrypto
+
+import (
+	"crypto/rand"
+	"errors"
+	"os"
+	"testing"
+)
+
+// R6-1: after a failed persist, the documented retry of RevokeDevice is a no-op and the file keeps the device active.
+func TestR6RevokeRetryAfterFailedPersistNeverWritesTheFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root")
+	}
+	dir := t.TempDir()
+	id, _ := GenerateServerIdentity(nil)
+	srv, _ := newStoreServer(t, dir, id)
+	d := deviceFor(t, id)
+	_, _ = srv.AllowBoundDevice(d.static.Public, DeviceBinding{DeviceID: "aaaaaaaaaaaa", Name: "P", TokenHash: tokenHashOf("t")})
+	_ = os.Chmod(dir, 0o500)
+	if _, err := srv.RevokeDevice(d.Hash()); err == nil {
+		t.Fatal("expected persist error")
+	}
+	_ = os.Chmod(dir, 0o700) // disk problem fixed, caller retries as documented
+	known, err := srv.RevokeDevice(d.Hash())
+	t.Logf("retry: known=%v err=%v", known, err)
+	st2, err := OpenDeviceStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := st2.Get(d.Hash()); r.RevokedAt.IsZero() {
+		t.Fatal("after the retry the file still lists the device as ACTIVE: a restart re-admits a revoked device")
+	}
+}
+
+type hookRand struct{ fn func() }
+
+func (h *hookRand) Read(p []byte) (int, error) {
+	if h.fn != nil {
+		f := h.fn
+		h.fn = nil
+		f()
+	}
+	return rand.Read(p)
+}
+
+// R6: deterministic revoke between the first allowlist check and the final one in AcceptReconnect
+// (the server's own ephemeral-key read is the seam). Without the final recheck the session is tracked after
+// the revoke has already scanned for live sessions.
+func TestR6RevokeInsideAcceptReconnectYieldsNoSession(t *testing.T) {
+	dir := t.TempDir()
+	id, _ := GenerateServerIdentity(nil)
+	st, _ := OpenDeviceStore(dir)
+	hr := &hookRand{}
+	srv := NewServer(id, Options{Store: st, Rand: hr})
+	d := deviceFor(t, id)
+	_, _ = srv.AllowBoundDevice(d.static.Public, DeviceBinding{DeviceID: "aaaaaaaaaaaa", Name: "P", TokenHash: tokenHashOf("t")})
+	rc, m1, _ := d.StartReconnect()
+	_ = rc
+	hr.fn = func() { _, _ = srv.RevokeDevice(d.Hash()) }
+	_, sess, err := srv.AcceptReconnect(m1)
+	if hr.fn != nil {
+		t.Skip("seam not reached (Rand not read inside AcceptReconnect)")
+	}
+	if err == nil && sess != nil {
+		if _, e := sess.Seal([]byte("x")); e == nil {
+			t.Fatal("AcceptReconnect returned a USABLE session of a device revoked during the handshake")
+		}
+	}
+	if !errors.Is(err, ErrNotAllowed) {
+		t.Logf("err=%v", err)
+	}
+}

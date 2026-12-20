@@ -1,0 +1,279 @@
+package relayclient
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+)
+
+// F6: deny/denied carry no sequence or version number. A stale "denied" ack from
+// revocation #1 clears RelayPending for revocation #2 (after re-pair + re-revoke),
+// so revokeLoop never sends deny #2.
+func TestReviewR6StaleDeniedClearsLaterRevocationPending(t *testing.T) {
+	dir := t.TempDir()
+	st, err := relaycrypto.OpenDeviceStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, h := newStorePub(t)
+	if err := st.Put(h, relaycrypto.DeviceRecord{
+		PublicKey: pub, DeviceID: "aaaaaaaaaaaa", Name: "P", TokenHash: tokenHashHex("tok-1"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Revocation #1.
+	if _, err := st.Revoke(h); err != nil {
+		t.Fatal(err)
+	}
+
+	conn := newFakeConn()
+	d, _ := fakeDialer(conn)
+	c := newTestClient(t, d)
+	c.AllowFn = st.ActiveHashes
+	c.Revocations = st
+	c.RetrySleep = func(ctx context.Context, _ time.Duration) error { <-ctx.Done(); return ctx.Err() }
+
+	cancel, done := runBG(c)
+	defer stop(t, cancel, done)
+
+	// Wait until deny #1 has been sent to the relay.
+	conn.waitWritten(t, isText(denyFrame(h)))
+
+	// Owner re-pairs the device before the relay's "denied" for #1 arrives,
+	// then notifies the relay (sending allow:[h]).
+	if err := st.Put(h, relaycrypto.DeviceRecord{
+		PublicKey: pub, DeviceID: "bbbbbbbbbbbb", Name: "P2", TokenHash: tokenHashHex("tok-2"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c.NotifyDevicesChanged()
+	conn.waitWritten(t, isText(`{"op":"allow","devices":["`+h+`"]}`))
+
+	// Revocation #2 happens locally (without calling Notify yet, or before deny #2 is sent).
+	if _, err := st.Revoke(h); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.PendingRelayRemovals()) != 1 {
+		t.Fatalf("expected revocation #2 pending, got %v", st.PendingRelayRemovals())
+	}
+
+	// Now the delayed "denied" ack from revocation #1 arrives from the relay.
+	conn.in <- ctl(`{"op":"denied","device":"` + h + `"}`)
+
+	// Wait briefly for readLoop to process the stale "denied" frame.
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for len(st.PendingRelayRemovals()) == 1 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	// Revocation #2 was never denied at the relay (allow:[h] ran after deny #1),
+	// so it MUST still be pending.
+	if got := st.PendingRelayRemovals(); len(got) != 1 || got[0] != h {
+		t.Fatalf("stale denied from revocation #1 cleared RelayPending for revocation #2; pending=%v", got)
+	}
+}
+
+// F7: When static Client.Allow is set alongside Client.Revocations (AllowFn == nil),
+// allowList only strips PendingRelayRemovals. After the relay acks "denied", the next
+// allow op re-adds the revoked device to the relay allowlist.
+func TestReviewR6StaticAllowReAddsRevokedDeviceAfterDeniedAck(t *testing.T) {
+	h1, h2 := hashN(1), hashN(2)
+	rev := &fakeRevocations{pending: []string{h2}}
+	conn := newFakeConn()
+	d, _ := fakeDialer(conn)
+	c := newTestClient(t, d)
+	c.Allow = []string{h1, h2}
+	c.Revocations = rev
+	c.RetrySleep = func(ctx context.Context, _ time.Duration) error { <-ctx.Done(); return ctx.Err() }
+
+	cancel, done := runBG(c)
+	defer stop(t, cancel, done)
+
+	conn.waitWritten(t, isText(denyFrame(h2)))
+	// Relay confirms removal of h2.
+	conn.in <- ctl(`{"op":"denied","device":"` + h2 + `"}`)
+	deadline := time.Now().Add(2 * time.Second)
+	for len(rev.markedList()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(2 * time.Millisecond)
+	}
+	// Trigger a subsequent allow update.
+	c.NotifyDevicesChanged()
+	conn.waitWritten(t, func(f frame) bool {
+		return f.t == Text && strings.Contains(string(f.b), `"op":"allow"`) && len(textOps(conn)) >= 3
+	})
+	ops := textOps(conn)
+	lastAllow := ops[len(ops)-1]
+	if strings.Contains(lastAllow, h2) {
+		t.Fatalf("allow op after denied ack re-added revoked device %s: %s", h2, lastAllow)
+	}
+}
+
+// F8: LoadOrCreateKey uses os.Stat instead of os.Lstat, following symlinks.
+func TestReviewR6LoadOrCreateKeyFollowsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(t.TempDir(), "real.key")
+	if err := os.WriteFile(target, []byte(strings.Repeat("a", 64)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, KeyFileName)
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip(err)
+	}
+	if k, err := LoadOrCreateKey(link); err == nil {
+		t.Fatalf("LoadOrCreateKey followed symlink and returned key %.8s...", k)
+	}
+}
+
+// Proof for (g): NoiseHandler.handshake's IsAllowed recheck (noisehandler.go:208-212)
+// is NEEDED, not dead code. When RevokeDevice runs after Server.AcceptReconnect
+// finishes and before NoiseHandler.handshake acquires h.mu, removing the recheck
+// causes ServeGen to return (msg2, nil), leak a closed session in h.conns, and
+// never invoke CloseConn.
+//
+// This test passes with the recheck present and FAILS when the recheck is removed.
+func TestReviewR6HandshakeRevokeInterleavingInvariants(t *testing.T) {
+	// Write a store file with an old LastSeen so AcceptReconnect triggers Touch()
+	// (disk write + fsync) AFTER releasing s.mu and BEFORE returning to NoiseHandler.handshake,
+	// widening the exact window where RevokeDevice runs between AcceptReconnect and h.mu.Lock().
+	for round := 0; round < 30; round++ {
+		dir := t.TempDir()
+		id, err := relaycrypto.GenerateServerIdentity(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, err := relaycrypto.GenerateDeviceKey(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dev, err := relaycrypto.NewDevice(k, id.ServerID(), id.StaticPublic(), id.SigningPublic(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Seed relay-devices.json with LastSeen 2 hours in the past so Touch() runs on first AcceptReconnect.
+		old := time.Now().UTC().Add(-2 * time.Hour)
+		seed := map[string]any{
+			"version": 1,
+			"devices": map[string]any{
+				dev.Hash(): map[string]any{
+					"publicKey": strings.ToLower(func() string {
+						const hexchars = "0123456789abcdef"
+						out := make([]byte, len(k.Public)*2)
+						for i, b := range k.Public {
+							out[2*i] = hexchars[b>>4]
+							out[2*i+1] = hexchars[b&0x0f]
+						}
+						return string(out)
+					}()),
+					"deviceId":  "aaaaaaaaaaaa",
+					"name":      "Phone",
+					"tokenHash": tokenHashHex("tok-a"),
+					"createdAt": old,
+					"lastSeen":  old,
+				},
+			},
+		}
+		raw, _ := json.Marshal(seed)
+		if err := os.WriteFile(filepath.Join(dir, relaycrypto.DeviceStoreFile), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		st, err := relaycrypto.OpenDeviceStore(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Use a custom Rand to signal the exact moment AcceptReconnect is inside WriteMessage.
+		entered := make(chan struct{})
+		once := sync.Once{}
+		srv := relaycrypto.NewServer(id, relaycrypto.Options{
+			Store: st,
+			Rand:  randFunc(func(p []byte) (int, error) { once.Do(func() { close(entered) }); return rand.Read(p) }),
+		})
+		h := &NoiseHandler{Server: srv, Token: "unused"}
+		var closeMu sync.Mutex
+		closedAtRelay := map[connRef]bool{}
+		h.CloseConn = func(id, gen uint32) {
+			closeMu.Lock()
+			closedAtRelay[connRef{id, gen}] = true
+			closeMu.Unlock()
+		}
+
+		_, m1, err := dev.StartReconnect()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var serveOut []byte
+		var serveErr error
+		done := make(chan struct{})
+		go func() {
+			serveOut, serveErr = h.ServeGen(1, 1, m1)
+			close(done)
+		}()
+
+		<-entered
+		// Give AcceptReconnect a brief moment to finish s.trackLocked and enter Touch()
+		// (alternating delays across rounds hits both sides of the window).
+		time.Sleep(time.Duration(round%5) * 100 * time.Microsecond)
+		_, _ = h.RevokeDevice(dev.Hash())
+		<-done
+
+		h.mu.Lock()
+		leaked := len(h.conns)
+		h.mu.Unlock()
+		if leaked != 0 {
+			t.Fatalf("round %d: h.conns leaked %d zombie session(s) after RevokeDevice", round, leaked)
+		}
+		closeMu.Lock()
+		wasClosed := closedAtRelay[connRef{1, 1}]
+		closeMu.Unlock()
+		if serveErr == nil && !wasClosed {
+			t.Fatalf("round %d: ServeGen returned %d-byte msg2 with err=nil yet CloseConn was never called", round, len(serveOut))
+		}
+	}
+}
+
+type randFunc func([]byte) (int, error)
+
+func (f randFunc) Read(p []byte) (int, error) { return f(p) }
+
+// Verification for (f): rapid NotifyDevicesChanged + retry backoff + shutdown
+// leaks no goroutines.
+func TestReviewR6RevokeLoopNoGoroutineLeak(t *testing.T) {
+	runtime.GC()
+	time.Sleep(20 * time.Millisecond)
+	before := runtime.NumGoroutine()
+
+	h := hashN(9)
+	rev := &fakeRevocations{pending: []string{h}}
+	conn := newFakeConn()
+	d, _ := fakeDialer(conn)
+	c := newTestClient(t, d)
+	c.Revocations = rev
+	c.AllowFn = func() []string { return nil }
+
+	cancel, done := runBG(c)
+	conn.waitWritten(t, isText(denyFrame(h)))
+
+	for i := 0; i < 200; i++ {
+		c.NotifyDevicesChanged()
+		if i%20 == 0 {
+			time.Sleep(1 * time.Millisecond)
+		}
+	}
+	stop(t, cancel, done)
+
+	runtime.GC()
+	time.Sleep(50 * time.Millisecond)
+	after := runtime.NumGoroutine()
+	if after > before+2 {
+		t.Fatalf("goroutine leak: before=%d after=%d", before, after)
+	}
+}

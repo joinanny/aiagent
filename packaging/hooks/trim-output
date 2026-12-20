@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+# packaging/hooks/trim-output - keep a long command output out of the model's
+# context. One script, two modes (stdlib only, no logging of any output):
+#
+#   PreToolUse hook (stdin = the CLI's JSON, no argument): rewrites a shell
+#     command so its output goes to a file under the room's work dir and only
+#     the tail, plus the lines that matter, reach the model.
+#       Claude Code / Codex: {"tool_name","tool_input":{"command"}} ->
+#         {"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{...}}}
+#       Antigravity: {"toolCall":{"name","args":{"CommandLine"}}} ->
+#         {"decision":"ask","overwrite":{"CommandLine":...}}
+#   --tail FILE: prints FILE whole when short, else a note, the FAIL/ERROR/
+#     panic lines and the last N lines (N = $AIAGENT_TRIM_LINES, default 120).
+#
+# The rewritten command runs in the same shell (cd/env state is kept) and
+# keeps the command's exit status. Any failure here leaves the command as it
+# was: trimming is never a reason to stop work.
+import hashlib, json, os, re, shlex, sys, time
+
+KEEP = re.compile(r"FAIL|ERROR|panic")
+MAXLINE = 2000       # a longer line is cut
+MAXKEEP = 60         # lines of FAIL|ERROR|panic shown above the tail
+
+
+def lines_limit():
+    try:
+        return max(10, int(os.environ.get("AIAGENT_TRIM_LINES", "120")))
+    except ValueError:
+        return 120
+
+
+def cut(s):
+    s = s.rstrip("\n")
+    return s if len(s) <= MAXLINE else s[:MAXLINE] + " [line cut]"
+
+
+def tail_mode(path):
+    n = lines_limit()
+    try:
+        with open(path, "r", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return 0
+    if len(lines) <= n:
+        sys.stdout.write("".join(cut(l) + "\n" for l in lines))
+        return 0
+    cutoff = len(lines) - n
+    hits = [cut(l) for l in lines[:cutoff] if KEEP.search(l)]
+    out = ["[trimmed %d lines — full output in %s]" % (cutoff, path)]
+    if hits:
+        out.append("[%d line(s) matching FAIL|ERROR|panic before the tail%s]" % (
+            len(hits), "" if len(hits) <= MAXKEEP else ", first %d shown" % MAXKEEP))
+        out += hits[:MAXKEEP]
+    out.append("[last %d lines]" % n)
+    out += [cut(l) for l in lines[cutoff:]]
+    sys.stdout.write("\n".join(out) + "\n")
+    return 0
+
+
+def out_dir():
+    d = os.environ.get("AIAGENT_HOOK_OUT") or os.path.join(os.path.expanduser("~"), "ai-work", ".tool-output")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    return d
+
+
+def prune(d):
+    # outputs older than two days go; best effort
+    old = time.time() - 2 * 86400
+    try:
+        for f in os.listdir(d):
+            p = os.path.join(d, f)
+            if f.endswith(".log") and os.path.getmtime(p) < old:
+                os.remove(p)
+    except OSError:
+        pass
+
+
+def wrappable(cmd):
+    # an `exit` or `exec` in the command would end the shell before the tail is
+    # printed; run those as they are
+    return not re.search(r"(^|[\s;&|(])(exit|exec)\b|__aiorc", cmd)
+
+
+def wrap(cmd):
+    d = out_dir()
+    prune(d)
+    name = "cmd-%d-%s.log" % (int(time.time()), hashlib.sha1((cmd + str(os.getpid())).encode()).hexdigest()[:8])
+    f = os.path.join(d, name)
+    me = os.path.abspath(sys.argv[0])
+    q = shlex.quote
+    return ("__aio=%s; { %s\n} >\"$__aio\" 2>&1; __aiorc=$?; python3 %s --tail \"$__aio\"; (exit $__aiorc)" % (q(f), cmd, q(me)))
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--tail":
+        return tail_mode(sys.argv[2])
+    try:
+        ev = json.load(sys.stdin)
+        tc = ev.get("toolCall")
+        if isinstance(tc, dict):                       # Antigravity
+            args = tc.get("args") or {}
+            key = "CommandLine"
+            cmd = args.get(key)
+            if tc.get("name") != "run_command" or not isinstance(cmd, str) or not cmd.strip() or not wrappable(cmd):
+                return 0
+            print(json.dumps({"decision": "ask", "overwrite": {key: wrap(cmd)}}))
+            return 0
+        ti = ev.get("tool_input") or {}
+        cmd = ti.get("command")
+        if not isinstance(cmd, str) or not cmd.strip():
+            return 0
+        if ti.get("run_in_background") or not wrappable(cmd):
+            return 0
+        new = dict(ti)
+        new["command"] = wrap(cmd)
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": new}}))
+    except Exception:
+        return 0     # fail open: the command runs as it was
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,18 @@
+[2m[37m› Message from @general-purpose (ctrl+o to expand)[0m
+
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m←  ☒ Encryption  ☒ Destination [30m[104m ✔ Submit [37m[49m →[39m
+
+[1m[97mReview your answers[0m
+
+ [2m│[0m ● Back up the keys folder (24 key/password files) to Google Cloud: how should the files be locked before upload?
+   [92m→ Encrypt before upload (Recommended)[39m
+ ● Where and how often should the keys be backed up?
+   [92m→ GCS, joinanny-aiagent project, daily (Recommended)
+
+[37mReady to submit your answers?[39m
+
+[94m❯[39m [2m[37m1. [0m[94mSubmit answers[39m
+  [2m[37m2. [0mCancel
+
+[37m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Global PM ─

@@ -1,0 +1,1683 @@
+{
+  "comment": "aiagent relay E2EE PROTOTYPE vectors (NOT reviewed). All byte fields are lowercase hex. Noise per noiseprotocol.org rev 34; psk placement 2; empty handshake payloads; transport AD empty. sas = decimal(uint64_be(SHA-256(sasLabel || handshakeHash)[0:8]) mod 1000000), zero-padded to 6. serverId = lowercase(base32_nopad(SHA-256(serverIdLabel || serverStaticPublic || serverEd25519Public)))[0:26]; deviceHash = hex(SHA-256(deviceStaticPublic)). prologue = 'aiagent-relay-v1' || 0x00 || serverId. Version 2 adds the section v2 (see docs/V6_VECTORS.md). Regenerate: go test ./internal/relaycrypto -run TestGenerateVectors -update; check: go test ./internal/relaycrypto -run TestVectors",
+  "serverStaticPrivate": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "serverStaticPublic": "07a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7c",
+  "serverEd25519Seed": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+  "serverEd25519Public": "e7f162a10bec559afea195e4dce84b69568d5d2cb0963eb446c0685e2b17f2f0",
+  "serverId": "amohexoyafltck6cnwxnzr5bqq",
+  "deviceStaticPrivate": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+  "deviceStaticPublic": "64b101b1d0be5a8704bd078f9895001fc03e8e9f9522f188dd128d9846d48466",
+  "deviceHash": "bc841db8fea3efd84555a7f8eeb925033c90c9d5034b1a4c48a6c87de3c0ebde",
+  "prologue": "61696167656e742d72656c61792d763100616d6f6865786f7961666c74636b36636e77786e7a7235627171",
+  "serverIdLabel": "61696167656e742d7365727665722d69642d763100",
+  "sasLabel": "61696167656e742d72656c61792d7361732d763100",
+  "pairConfirmPlaintext": "61696167656e742d706169722d636f6e6669726d2d7631",
+  "pairing": {
+    "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+    "psk": "6162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80",
+    "initiatorEphemeralPrivate": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "responderEphemeralPrivate": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "message1": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000e",
+    "message2": "db48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31a2b1a7e8fa05c09239dad97a0b5fdf88d",
+    "handshakeHash": "d287d9fab40f7beee1e97af5d10bb419c34386efc043fda16ddf028651f1ebc2",
+    "sas": "393783",
+    "transport": [
+      {
+        "direction": "deviceToServer",
+        "plaintext": "61696167656e742d706169722d636f6e6669726d2d7631",
+        "ciphertext": "a48637ee296881a0003d835578425edde454af73c1f4e8713baa81dfbce23f3c56fefb7c3282ab"
+      },
+      {
+        "direction": "deviceToServer",
+        "plaintext": "7b226964223a312c226d6574686f64223a22474554222c2270617468223a222f6170692f6865616c7468227d",
+        "ciphertext": "7a9d46344973ec48034e728d64240d5a2080e3cd35014ef221ec2071ff99847ef7ae1b3c5083c0e7b71c0c80bffb484741544b45a7735634a024eb50"
+      },
+      {
+        "direction": "serverToDevice",
+        "plaintext": "7b226964223a312c22737461747573223a3230302c22626f6479223a226f6b227d",
+        "ciphertext": "81aa74a8e681063881ad3529f7d2f292ab8148ebe6f80e67e93c422a4fd7aae77368c41ffb3fd0f05d7af94d4f0fec9e87"
+      },
+      {
+        "direction": "deviceToServer",
+        "plaintext": "7365636f6e64206672616d65",
+        "ciphertext": "50cd7010d9609589f97046039735e82078885a00c6d34b4412b85d7b"
+      }
+    ]
+  },
+  "reconnect": {
+    "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+    "initiatorEphemeralPrivate": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+    "responderEphemeralPrivate": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+    "message1": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f06",
+    "message2": "c687135f1e118c6f85eaefea7e4a840fc1f73614d16a39b2b02674ab022cc13188f6a5c8b431bd99c58656e4f991a7ab",
+    "handshakeHash": "0a822a395a55c609dda6ad01a7b4fd22194a47f1a71b4ac48c0f758aa262ce16",
+    "transport": [
+      {
+        "direction": "deviceToServer",
+        "plaintext": "7b226964223a312c226d6574686f64223a22474554222c2270617468223a222f6170692f6865616c7468227d",
+        "ciphertext": "7f15d72a5a874f073eb0c08a34ee710cfe94bf906d1f78448d68a569c6e852143a438aefecb9b9ea0f5f2553b414f8114dcf8549850ab9ef3647b47f"
+      },
+      {
+        "direction": "serverToDevice",
+        "plaintext": "7b226964223a312c22737461747573223a3230302c22626f6479223a226f6b227d",
+        "ciphertext": "3e56ad4df0a09060792f9d1f611af7ee5ae1b53d20051eda69375ed870ac2950035f29492ec826e74de1b0c578146a79fc"
+      },
+      {
+        "direction": "deviceToServer",
+        "plaintext": "7365636f6e64206672616d65",
+        "ciphertext": "7e7a0eedf9f430aa82bdb1ce59064ff6762efb968d53fd89363d3363"
+      }
+    ]
+  },
+  "version": 2,
+  "testOnly": "TEST ONLY: every key, nonce and ephemeral in this file is a fixed public test value generated by TestGenerateVectors. Never use any of them for a real device or server.",
+  "v2": {
+    "description": "Version 2 vectors. DATA frames carry a 2-byte outer header ver||type (0x01 0x10) that is also the AEAD associated data. Mux layout: kind(1) streamId(4, big endian) flags(1, bit0 END_STREAM) body. All byte fields are lowercase hex. Every dataCases entry starts from a fresh session pair made by the 'reconnect' handshake of this file (counters at 0); a rejected step closes the session, so later steps are rejected with class session_closed. TEST ONLY: every key, nonce and ephemeral in this file is a fixed public test value generated by TestGenerateVectors. Never use any of them for a real device or server.",
+    "header": {
+      "description": "Outer header of every WebSocket binary payload (plan 4.1). For a DATA frame the header bytes are the AEAD associated data: ciphertext = ChaCha20-Poly1305(key, nonce=counter, ad=0110, plaintext).",
+      "version": "01",
+      "typeData": "10",
+      "dataAD": "0110",
+      "types": {
+        "DATA": "10",
+        "IK_M1": "03",
+        "IK_M2": "04",
+        "PAIR_M1": "01",
+        "PAIR_M2": "02"
+      }
+    },
+    "limits": {
+      "description": "maxMuxBody is the largest mux body; a decoder rejects a larger frame before reading it. maxCiphertext is the Noise message limit; a longer ciphertext is rejected before decryption.",
+      "muxHeaderLen": 6,
+      "maxMuxBody": 65000,
+      "maxCiphertext": 65535,
+      "tagLen": 16
+    },
+    "muxFrames": [
+      {
+        "name": "headers_request_end",
+        "description": "OPEN: first frame of a client stream (odd id), a GET with no body, END_STREAM set. Body is JSON.",
+        "frame": "0100000001017b226d6574686f64223a22474554222c2270617468223a222f736e617073686f74222c2268656164657273223a7b22582d41696167656e742d546f6b656e223a22544553542d4f4e4c592d544f4b454e227d7d",
+        "kind": "HEADERS",
+        "streamId": 1,
+        "flags": 1,
+        "body": "7b226d6574686f64223a22474554222c2270617468223a222f736e617073686f74222c2268656164657273223a7b22582d41696167656e742d546f6b656e223a22544553542d4f4e4c592d544f4b454e227d7d"
+      },
+      {
+        "name": "headers_response",
+        "description": "Server response headers on the same stream; no END_STREAM, body follows in DATA.",
+        "frame": "0100000001007b22737461747573223a3230302c2268656164657273223a7b22636f6e74656e742d74797065223a226170706c69636174696f6e2f6a736f6e227d7d",
+        "kind": "HEADERS",
+        "streamId": 1,
+        "flags": 0,
+        "body": "7b22737461747573223a3230302c2268656164657273223a7b22636f6e74656e742d74797065223a226170706c69636174696f6e2f6a736f6e227d7d"
+      },
+      {
+        "name": "data",
+        "description": "DATA without END_STREAM.",
+        "frame": "02000000010068656c6c6f",
+        "kind": "DATA",
+        "streamId": 1,
+        "flags": 0,
+        "body": "68656c6c6f"
+      },
+      {
+        "name": "data_end",
+        "description": "DATA with END_STREAM.",
+        "frame": "020000000101627965",
+        "kind": "DATA",
+        "streamId": 1,
+        "flags": 1,
+        "body": "627965"
+      },
+      {
+        "name": "data_empty_end",
+        "description": "Empty DATA is allowed only with END_STREAM (closes a stream).",
+        "frame": "020000000301",
+        "kind": "DATA",
+        "streamId": 3,
+        "flags": 1,
+        "body": ""
+      },
+      {
+        "name": "window_update_stream",
+        "description": "Credit 32768 bytes to stream 1.",
+        "frame": "03000000010000008000",
+        "kind": "WINDOW_UPDATE",
+        "streamId": 1,
+        "flags": 0,
+        "body": "00008000"
+      },
+      {
+        "name": "window_update_conn",
+        "description": "Credit 65536 bytes to the whole connection (streamId 0).",
+        "frame": "03000000000000010000",
+        "kind": "WINDOW_UPDATE",
+        "streamId": 0,
+        "flags": 0,
+        "body": "00010000"
+      },
+      {
+        "name": "cancel",
+        "description": "CANCEL stream 3; empty body.",
+        "frame": "040000000300",
+        "kind": "CANCEL",
+        "streamId": 3,
+        "flags": 0,
+        "body": ""
+      },
+      {
+        "name": "error_proto",
+        "description": "ERROR E_PROTO=1, connection level; the session closes.",
+        "frame": "05000000000000000001",
+        "kind": "ERROR",
+        "streamId": 0,
+        "flags": 0,
+        "body": "00000001"
+      },
+      {
+        "name": "error_flow",
+        "description": "ERROR E_FLOW=2, connection level; the session closes.",
+        "frame": "05000000000000000002",
+        "kind": "ERROR",
+        "streamId": 0,
+        "flags": 0,
+        "body": "00000002"
+      },
+      {
+        "name": "error_limit",
+        "description": "ERROR E_LIMIT=3 on stream 5 (too many streams or a size limit); the session continues.",
+        "frame": "05000000050000000003",
+        "kind": "ERROR",
+        "streamId": 5,
+        "flags": 0,
+        "body": "00000003"
+      },
+      {
+        "name": "error_route",
+        "description": "ERROR E_ROUTE=4 on stream 7.",
+        "frame": "05000000070000000004",
+        "kind": "ERROR",
+        "streamId": 7,
+        "flags": 0,
+        "body": "00000004"
+      },
+      {
+        "name": "error_revoked",
+        "description": "ERROR E_REVOKED=5, connection level.",
+        "frame": "05000000000000000005",
+        "kind": "ERROR",
+        "streamId": 0,
+        "flags": 0,
+        "body": "00000005"
+      },
+      {
+        "name": "error_timeout",
+        "description": "ERROR E_TIMEOUT=6 on stream 9.",
+        "frame": "05000000090000000006",
+        "kind": "ERROR",
+        "streamId": 9,
+        "flags": 0,
+        "body": "00000006"
+      },
+      {
+        "name": "error_internal",
+        "description": "ERROR E_INTERNAL=7 on stream 11.",
+        "frame": "050000000b0000000007",
+        "kind": "ERROR",
+        "streamId": 11,
+        "flags": 0,
+        "body": "00000007"
+      },
+      {
+        "name": "ping",
+        "description": "PING with 8 opaque bytes; the peer answers PONG with the same bytes.",
+        "frame": "0600000000000001020304050607",
+        "kind": "PING",
+        "streamId": 0,
+        "flags": 0,
+        "body": "0001020304050607"
+      },
+      {
+        "name": "pong",
+        "description": "PONG echoing the 8 bytes.",
+        "frame": "0700000000000001020304050607",
+        "kind": "PONG",
+        "streamId": 0,
+        "flags": 0,
+        "body": "0001020304050607"
+      }
+    ],
+    "muxNegative": [
+      {
+        "name": "truncated_header",
+        "description": "5 bytes: shorter than the 6-byte header.",
+        "frame": "0200000001",
+        "error": "truncated"
+      },
+      {
+        "name": "empty_frame",
+        "description": "0 bytes.",
+        "error": "truncated"
+      },
+      {
+        "name": "unknown_kind",
+        "description": "kind 8 does not exist.",
+        "frame": "08000000010078",
+        "error": "unknown_kind"
+      },
+      {
+        "name": "kind_zero",
+        "description": "kind 0 does not exist.",
+        "frame": "00000000010078",
+        "error": "unknown_kind"
+      },
+      {
+        "name": "reserved_flag",
+        "description": "DATA with flag bit 1 (reserved) set.",
+        "frame": "02000000010278",
+        "error": "bad_flags"
+      },
+      {
+        "name": "end_stream_on_cancel",
+        "description": "END_STREAM is valid only on HEADERS and DATA.",
+        "frame": "040000000301",
+        "error": "bad_flags"
+      },
+      {
+        "name": "even_stream_id",
+        "description": "HEADERS with even stream id 2 (only the client opens streams, ids are odd).",
+        "frame": "0100000002007b7d",
+        "error": "bad_stream_id"
+      },
+      {
+        "name": "stream_zero_on_data",
+        "description": "DATA must name a stream.",
+        "frame": "02000000000078",
+        "error": "bad_stream_id"
+      },
+      {
+        "name": "stream_nonzero_on_ping",
+        "description": "PING is connection level (streamId 0).",
+        "frame": "0600000001000001020304050607",
+        "error": "bad_stream_id"
+      },
+      {
+        "name": "even_stream_window_update",
+        "description": "WINDOW_UPDATE on an even nonzero id.",
+        "frame": "03000000020000000001",
+        "error": "bad_stream_id"
+      },
+      {
+        "name": "window_update_zero",
+        "description": "A credit of 0 is not allowed.",
+        "frame": "03000000010000000000",
+        "error": "bad_value"
+      },
+      {
+        "name": "window_update_too_big",
+        "description": "A credit above 2^31-1 is not allowed.",
+        "frame": "03000000010080000000",
+        "error": "bad_value"
+      },
+      {
+        "name": "window_update_short",
+        "description": "WINDOW_UPDATE body must be exactly 4 bytes.",
+        "frame": "030000000100000001",
+        "error": "bad_length"
+      },
+      {
+        "name": "cancel_with_body",
+        "description": "CANCEL has an empty body.",
+        "frame": "04000000030078",
+        "error": "bad_length"
+      },
+      {
+        "name": "error_unknown_code",
+        "description": "ERROR code 8 is not defined (valid 1..7).",
+        "frame": "05000000000000000008",
+        "error": "bad_value"
+      },
+      {
+        "name": "error_code_zero",
+        "description": "ERROR code 0 is not defined.",
+        "frame": "05000000000000000000",
+        "error": "bad_value"
+      },
+      {
+        "name": "empty_data_without_end",
+        "description": "Empty DATA without END_STREAM is refused (a flood of no-ops).",
+        "frame": "020000000100",
+        "error": "empty_data"
+      },
+      {
+        "name": "empty_headers",
+        "description": "HEADERS body must not be empty.",
+        "frame": "010000000100",
+        "error": "bad_length"
+      },
+      {
+        "name": "ping_short",
+        "description": "PING body must be exactly 8 bytes.",
+        "frame": "06000000000001020304050607",
+        "error": "bad_length"
+      },
+      {
+        "name": "oversize_body",
+        "description": "Body of 65001 bytes (one over maxMuxBody): rejected by length alone, before any parsing.",
+        "frameRepeat": {
+          "prefix": "020000000100",
+          "byte": "00",
+          "totalLength": 65007
+        },
+        "error": "oversize"
+      }
+    ],
+    "dataCases": [
+      {
+        "name": "positive_sequence",
+        "description": "Three DATA frames in order from the device; each opens with AD 0110 and yields the plaintext (a mux frame).",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "ok",
+            "plaintext": "0100000001017b226d6574686f64223a22474554222c2270617468223a222f736e617073686f74222c2268656164657273223a7b22582d41696167656e742d546f6b656e223a22544553542d4f4e4c592d544f4b454e227d7d"
+          },
+          {
+            "wire": "01100e1f6d82979010ccf4dc6f38df5260490524bdd307055ea7f5fc",
+            "expect": "ok",
+            "plaintext": "03000000000000000400"
+          },
+          {
+            "wire": "011057ce8a98f3c5575dd442cf7959f21eb78a90450fe24b",
+            "expect": "ok",
+            "plaintext": "040000000100"
+          }
+        ]
+      },
+      {
+        "name": "tampered_tag",
+        "description": "Last byte (AEAD tag) flipped; rejected as auth, and the untouched frame is then refused because the session is closed.",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256c",
+            "expect": "reject",
+            "rejectClass": "auth"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "wrong_version_in_header",
+        "description": "Header version 02: rejected before decryption as header.",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "02100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "header"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "wrong_frame_type_in_header",
+        "description": "Header type 11 (unknown): rejected as header.",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "01110537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "header"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "truncated_below_tag",
+        "description": "Ciphertext of 15 bytes (\u003c tag): rejected as truncated.",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "01100537be4e79bc050971b8d19633e537",
+            "expect": "reject",
+            "rejectClass": "truncated"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "truncated_header_only",
+        "description": "Only the 2 header bytes, no ciphertext.",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "0110",
+            "expect": "reject",
+            "rejectClass": "truncated"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "truncated_one_byte",
+        "description": "Last ciphertext byte removed: AEAD fails.",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac43525",
+            "expect": "reject",
+            "rejectClass": "auth"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "oversize_ciphertext",
+        "description": "Ciphertext of 65536 bytes (one over the Noise limit): rejected as oversize before decryption.",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wireRepeat": {
+              "prefix": "0110",
+              "byte": "00",
+              "totalLength": 65538
+            },
+            "expect": "reject",
+            "rejectClass": "oversize"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "wrong_ad",
+        "description": "Ciphertext sealed with AD 0103 but sent under header 0110: AEAD fails (the type is bound).",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebeb1f16b71950e1ea95151dbb38fae51054",
+            "expect": "reject",
+            "rejectClass": "auth"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebeb1f16b71950e1ea95151dbb38fae51054",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "wrong_type_valid_aead",
+        "description": "Sealed AND sent with header 0103: the AEAD would verify, but type 03 is not DATA, so it is rejected as header.",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "01030537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebeb1f16b71950e1ea95151dbb38fae51054",
+            "expect": "reject",
+            "rejectClass": "header"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebeb1f16b71950e1ea95151dbb38fae51054",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "empty_ad_v1_frame",
+        "description": "A version 1 frame (sealed with empty AD) under header 0110 is rejected: ports must not fall back to empty AD.",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebeb36243a9316bfa054d37915abc2b826f9",
+            "expect": "reject",
+            "rejectClass": "auth"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebeb36243a9316bfa054d37915abc2b826f9",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "replayed_counter",
+        "description": "The same frame twice: the second is rejected (nonce counter moved on).",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "ok",
+            "plaintext": "0100000001017b226d6574686f64223a22474554222c2270617468223a222f736e617073686f74222c2268656164657273223a7b22582d41696167656e742d546f6b656e223a22544553542d4f4e4c592d544f4b454e227d7d"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "auth"
+          },
+          {
+            "wire": "01100e1f6d82979010ccf4dc6f38df5260490524bdd307055ea7f5fc",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "reordered_counter",
+        "description": "Frame 1 delivered before frame 0: rejected (counter mismatch); the session is then closed.",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "01100e1f6d82979010ccf4dc6f38df5260490524bdd307055ea7f5fc",
+            "expect": "reject",
+            "rejectClass": "auth"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      },
+      {
+        "name": "reflected_direction",
+        "description": "A frame the server sealed is fed back to the server (the other direction key): rejected.",
+        "handshake": "reconnect",
+        "direction": "deviceToServer",
+        "steps": [
+          {
+            "wire": "01104474c429d39bda6e36399d167a0ba6f64294c0592e0b5ec56c3a14c068e16d0110cbec81530996f30e764142cc448fb59e5a4a7729dc30d78eab59e49ec2f5fecdede1d0658b9c3f02482841ad2fa7a35a51b95524fc454568c239216154652b48e893157f76f0152a",
+            "expect": "reject",
+            "rejectClass": "auth"
+          },
+          {
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d",
+            "expect": "reject",
+            "rejectClass": "session_closed"
+          }
+        ]
+      }
+    ],
+    "handshakeNegative": [
+      {
+        "name": "reconnect_m1_bitflip",
+        "description": "IK message 1 with the last bit flipped; the server (allowlisting this device) must refuse it.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f07",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_bitflip",
+        "description": "IK message 2 with the last bit flipped; the device (which sent the genuine message 1) must refuse it.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "c687135f1e118c6f85eaefea7e4a840fc1f73614d16a39b2b02674ab022cc13188f6a5c8b431bd99c58656e4f991a7aa",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_bitflip",
+        "description": "IKpsk2 message 1 with the last bit flipped; the server holding the right psk must refuse it.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000f",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_bitflip",
+        "description": "IKpsk2 message 2 with the last bit flipped; the device must refuse it.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "db48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31a2b1a7e8fa05c09239dad97a0b5fdf88c",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_wrong_psk",
+        "description": "Genuine IKpsk2 message 2 read by a device that holds a different psk (0xee x32): refused. (Message 1 does not depend on the psk, so the server cannot see this at message 1.)",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "db48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31a2b1a7e8fa05c09239dad97a0b5fdf88d",
+        "receiverPsk": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "error": "handshake"
+      }
+    ],
+    "transcripts": [
+      {
+        "name": "get_snapshot",
+        "description": "Request/response: a GET /snapshot on stream 1 with the token as a header, a 200 JSON answer split into HEADERS and DATA(END), and the client's flow-control credits.",
+        "handshake": "reconnect",
+        "steps": [
+          {
+            "direction": "deviceToServer",
+            "kind": "HEADERS",
+            "streamId": 1,
+            "flags": 1,
+            "body": "7b226d6574686f64223a22474554222c2270617468223a222f736e617073686f74222c2268656164657273223a7b22582d41696167656e742d546f6b656e223a22544553542d4f4e4c592d544f4b454e227d7d",
+            "bodyText": "{\"method\":\"GET\",\"path\":\"/snapshot\",\"headers\":{\"X-Aiagent-Token\":\"TEST-ONLY-TOKEN\"}}",
+            "plaintext": "0100000001017b226d6574686f64223a22474554222c2270617468223a222f736e617073686f74222c2268656164657273223a7b22582d41696167656e742d546f6b656e223a22544553542d4f4e4c592d544f4b454e227d7d",
+            "wire": "01100537be4e79bc050971b8d19633e53714e6f1bd811b1176169c7db923def05f48355293b3ecb3aca457156f4b5702c36cdc0f502f703af62e0c83cb0581efc88af695092a13a413d7f6d6d25a5d69b59e35b6176d30157aebebd8ded17c11213d846558170ac435256d"
+          },
+          {
+            "direction": "serverToDevice",
+            "kind": "HEADERS",
+            "streamId": 1,
+            "flags": 0,
+            "body": "7b22737461747573223a3230302c2268656164657273223a7b22636f6e74656e742d74797065223a226170706c69636174696f6e2f6a736f6e227d7d",
+            "bodyText": "{\"status\":200,\"headers\":{\"content-type\":\"application/json\"}}",
+            "plaintext": "0100000001007b22737461747573223a3230302c2268656164657273223a7b22636f6e74656e742d74797065223a226170706c69636174696f6e2f6a736f6e227d7d",
+            "wire": "01104474c429d39ada6e2828880a601ca6f652e3b5212e4f19d4692b0e9170f939501dc5f2865e0896fc562d59428f1ac8a69d081c6568e569ff88a411eb83d9b688dffb9ab9630bfeff53228e78df77ccf7c314"
+          },
+          {
+            "direction": "serverToDevice",
+            "kind": "DATA",
+            "streamId": 1,
+            "flags": 1,
+            "body": "7b2274657374223a747275652c2272656c6179223a22766563746f72732d7632227d",
+            "bodyText": "{\"test\":true,\"relay\":\"vectors-v2\"}",
+            "plaintext": "0200000001017b2274657374223a747275652c2272656c6179223a22766563746f72732d7632227d",
+            "wire": "0110defaf1b85a88e5137636cd90b6216284387d76fa8c563a8ed2e79d029c69be8975e6b98e3f7d5570508a8b76c49cfa0c77fa83274d7bf5fa"
+          },
+          {
+            "direction": "deviceToServer",
+            "kind": "WINDOW_UPDATE",
+            "streamId": 1,
+            "flags": 0,
+            "body": "00000022",
+            "plaintext": "03000000010000000022",
+            "wire": "01100e1f6d82969010ccf0fe3555819cf6cfba59b8a833f20dd79714"
+          },
+          {
+            "direction": "deviceToServer",
+            "kind": "WINDOW_UPDATE",
+            "streamId": 0,
+            "flags": 0,
+            "body": "00000022",
+            "plaintext": "03000000000000000022",
+            "wire": "011050ce8a98f2c56cce6fb4c9e4d130a923278ac8d9b750731fd8c5"
+          }
+        ]
+      },
+      {
+        "name": "sse_three_events_then_cancel",
+        "description": "SSE: GET /events on stream 3 (no END_STREAM from the server), three events as DATA frames, a ping/pong, then the client sends CANCEL.",
+        "handshake": "reconnect",
+        "steps": [
+          {
+            "direction": "deviceToServer",
+            "kind": "HEADERS",
+            "streamId": 3,
+            "flags": 1,
+            "body": "7b226d6574686f64223a22474554222c2270617468223a222f6576656e7473222c2268656164657273223a7b22582d41696167656e742d546f6b656e223a22544553542d4f4e4c592d544f4b454e227d7d",
+            "bodyText": "{\"method\":\"GET\",\"path\":\"/events\",\"headers\":{\"X-Aiagent-Token\":\"TEST-ONLY-TOKEN\"}}",
+            "plaintext": "0100000003017b226d6574686f64223a22474554222c2270617468223a222f6576656e7473222c2268656164657273223a7b22582d41696167656e742d546f6b656e223a22544553542d4f4e4c592d544f4b454e227d7d",
+            "wire": "01100537be4e7bbc050971b8d19633e53714e6f1bd811b1176169c7db923def05f5e2d568db4f7fef4a41352664a5314d53c9556480c7f23b20e0287c214c2cf8ab5fc904e7e13ca74d0e7a8c9395e7ed49357a91d685726259be3fb19bd36de87a78f10995ca3600c"
+          },
+          {
+            "direction": "serverToDevice",
+            "kind": "HEADERS",
+            "streamId": 3,
+            "flags": 0,
+            "body": "7b22737461747573223a3230302c2268656164657273223a7b22636f6e74656e742d74797065223a22746578742f6576656e742d73747265616d227d7d",
+            "bodyText": "{\"status\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}",
+            "plaintext": "0100000003007b22737461747573223a3230302c2268656164657273223a7b22636f6e74656e742d74797065223a22746578742f6576656e742d73747265616d227d7d",
+            "wire": "01104474c429d19ada6e2828880a601ca6f652e3b5212e4f19d4692b0e9170f939501dc5f2865e0896fc562d59428f1ac8b3880004236ef278f893e74df582d3b9c780fbf91d96bf631ea5508b887f0b99fd8aa9b8"
+          },
+          {
+            "direction": "serverToDevice",
+            "kind": "DATA",
+            "streamId": 3,
+            "flags": 0,
+            "body": "6576656e743a207469636b0a646174613a207b226e223a317d0a0a",
+            "bodyText": "event: tick\ndata: {\"n\":1}\n\n",
+            "plaintext": "0200000003006576656e743a207469636b0a646174613a207b226e223a317d0a0a",
+            "wire": "0110defaf1b85889fb47673dcadeb46f7f9526123eb98a526ccfd0e7c902d03da0f710272ac4346255bebfee289475a6b83c88"
+          },
+          {
+            "direction": "serverToDevice",
+            "kind": "DATA",
+            "streamId": 3,
+            "flags": 0,
+            "body": "6576656e743a207469636b0a646174613a207b226e223a327d0a0a",
+            "bodyText": "event: tick\ndata: {\"n\":2}\n\n",
+            "plaintext": "0200000003006576656e743a207469636b0a646174613a207b226e223a327d0a0a",
+            "wire": "011002b8142a75537f0e02012f74ae99f168cfb6e4ac90604eaff8afec881ab1279ebfd10ce85d06479a73fd688b40b5f1d8f0"
+          },
+          {
+            "direction": "serverToDevice",
+            "kind": "PING",
+            "streamId": 0,
+            "flags": 0,
+            "body": "0908070605040302",
+            "plaintext": "0600000000000908070605040302",
+            "wire": "011001526afb516d1e89607d9655d2c3816d1df58b5c56e75f5c3bd05752ab07"
+          },
+          {
+            "direction": "deviceToServer",
+            "kind": "PONG",
+            "streamId": 0,
+            "flags": 0,
+            "body": "0908070605040302",
+            "plaintext": "0700000000000908070605040302",
+            "wire": "01100a1f6d82979019c4f7dad9af4a5603425083dbd65a465eea65a7320431ee"
+          },
+          {
+            "direction": "serverToDevice",
+            "kind": "DATA",
+            "streamId": 3,
+            "flags": 0,
+            "body": "6576656e743a207469636b0a646174613a207b226e223a337d0a0a",
+            "bodyText": "event: tick\ndata: {\"n\":3}\n\n",
+            "plaintext": "0200000003006576656e743a207469636b0a646174613a207b226e223a337d0a0a",
+            "wire": "0110fa3ed4e1cc0eb7ca8b67608c40819f4799b859ed80035703d7b7b92404cd482b5158f56571cfd525d6d55d52c7c7f37171"
+          },
+          {
+            "direction": "deviceToServer",
+            "kind": "CANCEL",
+            "streamId": 3,
+            "flags": 0,
+            "body": "",
+            "plaintext": "040000000300",
+            "wire": "011057ce8a98f1c5e8f242dbe86052c9c9d5e5d918ef36b2"
+          }
+        ]
+      }
+    ],
+    "handshakeSets": [
+      {
+        "name": "set_b",
+        "description": "Another server and device key pair, psk and four ephemerals (byte patterns with step 3).",
+        "serverStaticPrivate": "8184878a8d909396999c9fa2a5a8abaeb1b4b7babdc0c3c6c9cccfd2d5d8dbde",
+        "serverStaticPublic": "50d85189229472c84f5035fac4779b77d2dec700c071ebdd9ee3478622d84d1f",
+        "serverEd25519Seed": "1114171a1d202326292c2f3235383b3e4144474a4d505356595c5f6265686b6e",
+        "serverEd25519Public": "4ea4f7395442abeedd5810b340ab5e42a26085694b5861543cdbc12caf4ae254",
+        "serverId": "bfqhncfw5mzprnx3pyaglncw5v",
+        "deviceStaticPrivate": "05080b0e1114171a1d202326292c2f3235383b3e4144474a4d505356595c5f62",
+        "deviceStaticPublic": "61809d5fdf3553fb134e6563ad0aa24df0a8b737722126ed331d85425cf98e6e",
+        "deviceHash": "2446bdc361f29edfb0f29af7f0c9971e145616e46a115405328ea76602ea1bbf",
+        "prologue": "61696167656e742d72656c61792d763100626671686e636677356d7a70726e7833707961676c6e63773576",
+        "pairing": {
+          "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+          "psk": "e1e4e7eaedf0f3f6f9fcff0205080b0e1114171a1d202326292c2f3235383b3e",
+          "initiatorEphemeralPrivate": "1515151515151515151515151515151515151515151515151515151515151515",
+          "responderEphemeralPrivate": "2626262626262626262626262626262626262626262626262626262626262626",
+          "message1": "bce059bf5b2ab7a91f3e863acf0c84d3ebbe04ca8490094b052b5b15afab17433d36050d98f44c443b9ec65fad6d02e3781be100967595ec6d885fd1c18a9b6de8a2f93fc4692e6c9f3ba5c73123c98b8f06b9a2f10b8483d7adc7081d4243dd",
+          "message2": "920b867cb9471215b75421067517e5a9bd4677e1e1ce13a4c3b7d42d3386b8644c5224ebc5713bb319bbead77c094bf9",
+          "handshakeHash": "db2edbcaad7dce9bf7495ed411564e8acc0f8e4d027aad7ddd958dbdd49c8018",
+          "sas": "387529",
+          "transport": [
+            {
+              "direction": "deviceToServer",
+              "plaintext": "61696167656e742d706169722d636f6e6669726d2d7631",
+              "ciphertext": "7ebb46a9b19f2f6ed2ead1a65f388c8c8b1328a2a4686772da02599ab5dffd8f65b3c88b113809"
+            },
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7b226964223a312c226d6574686f64223a22474554222c2270617468223a222f6170692f6865616c7468227d",
+              "ciphertext": "b4ec1f6c3883064bd1686213cd1998aa1e90f681e71291a933b5ff813d63e9109d91afe42ac877dfef55ab6f7c021cfb78b8dc90a7ed27fd502fe668"
+            },
+            {
+              "direction": "serverToDevice",
+              "plaintext": "7b226964223a312c22737461747573223a3230302c22626f6479223a226f6b227d",
+              "ciphertext": "88ecf8e628d17810e271cdfedac6f3c9234958c15dc20584c32d7342a18c083dfe23dc121f8462e0705f96f83e11fb6895"
+            },
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7365636f6e64206672616d65",
+              "ciphertext": "bbf275007525225737b4c64698d12821d57f94cbd3a81aad85c9814a"
+            }
+          ]
+        },
+        "reconnect": {
+          "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+          "initiatorEphemeralPrivate": "3737373737373737373737373737373737373737373737373737373737373737",
+          "responderEphemeralPrivate": "4848484848484848484848484848484848484848484848484848484848484848",
+          "message1": "b7565b6daf0749c27dcbc6f842c32cf217371165bc2d2505146b30d8b3536434f8cbd96980b60916b35f5e5a6c451fa27cb5d0b7ec26c343f735a1c20a915d750ea86c4f810f9af45573062946c6dae1ce4f9db7b6668368c38798c00888a764",
+          "message2": "9177b23278cbf0f3d17c36f2acc9b55e9c85f87b220a5386ec370d663e20e337c0b5301acf4dba17f7000141a129e3a2",
+          "handshakeHash": "a3136ba588faff4f6acb11b3cfd10847198b34ff0c14c2e519315d0d9cde4e4c",
+          "transport": [
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7b226964223a312c226d6574686f64223a22474554222c2270617468223a222f6170692f6865616c7468227d",
+              "ciphertext": "edeed61502ad6c89925f3717e8123baf19f209b8e86a94f8b427b75a2f04f12dff192332253a742c9765eada220a8e80eb6cdfd506276edd764014e7"
+            },
+            {
+              "direction": "serverToDevice",
+              "plaintext": "7b226964223a312c22737461747573223a3230302c22626f6479223a226f6b227d",
+              "ciphertext": "d824559dbdf94980d65b5b52018fc46f0db170f6b17fec0a46ac980dc58993d596fa471fc64f428386b536f0f5db3bdce6"
+            },
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7365636f6e64206672616d65",
+              "ciphertext": "960d57bc968f551be4b609e4f70d7eadcde3441b25669ef7d7b49730"
+            }
+          ]
+        }
+      },
+      {
+        "name": "set_c",
+        "description": "Keys and psk with high bytes set (step 7), ephemerals 0x59, 0x6a, 0x7b, 0x8c.",
+        "serverStaticPrivate": "f3fa01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5cc",
+        "serverStaticPublic": "3a7494779aeee32c707c872636808806918b94551628c1ef75a6d68ec1ddc531",
+        "serverEd25519Seed": "9da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f76",
+        "serverEd25519Public": "b7365aacadf274071867ff0ada5a82b30363a4afeaa4d21c3033268dc548f836",
+        "serverId": "n22zcvtwiv3xymc5owiy3j23rf",
+        "deviceStaticPrivate": "2b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd04",
+        "deviceStaticPublic": "030aa9e3f9c7058319c4005c37b821f1848025a05f092266d852f763991b8664",
+        "deviceHash": "3feb71fbc5942b9dd9db6de1254fcc7c0f36079ef4a84ebd1d6039b5b158eba7",
+        "prologue": "61696167656e742d72656c61792d7631006e32327a6376747769763378796d63356f776979336a32337266",
+        "pairing": {
+          "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+          "psk": "444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d",
+          "initiatorEphemeralPrivate": "5959595959595959595959595959595959595959595959595959595959595959",
+          "responderEphemeralPrivate": "6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a",
+          "message1": "1889bfc482d64c91ac9b3910a30c5dba1ac348fe1f4073904515cbea0b48606757eeb3f91f16b4d7e79f9594049c4c038d7e291e05ef565410de332c2aba3609e193a85f7f0e3e03cce4c7f69523cfa68039bebf67fb53ae284d9369913957b1",
+          "message2": "a6244664d91d63fce62edf776cbfda72c88b68025f05cb0ca76c460d37fb8d3075a186678b8e40ba82d31bdaa04bf64e",
+          "handshakeHash": "1526f1532eea7f3cff0acf3e637e4f99eccc8da37d3cfb87e6a4ba36eca74506",
+          "sas": "276781",
+          "transport": [
+            {
+              "direction": "deviceToServer",
+              "plaintext": "61696167656e742d706169722d636f6e6669726d2d7631",
+              "ciphertext": "893126910106f9d45709e65bae13033fb9a0f00ed45b401e806fd65df95b8a141190e3cf5dc76b"
+            },
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7b226964223a312c226d6574686f64223a22474554222c2270617468223a222f6170692f6865616c7468227d",
+              "ciphertext": "7d26287d429038f4105420e357b0863cb308c54acbc69e7484058156c3c1e3b3a7f3f306b3baa180ebb2952fd5201f4aa0cbc6a6fb232e17ce5798e3"
+            },
+            {
+              "direction": "serverToDevice",
+              "plaintext": "7b226964223a312c22737461747573223a3230302c22626f6479223a226f6b227d",
+              "ciphertext": "e0eaaa6cddfc2c4dcf67f527b13d3fe98d3cd745556b01af5284007d3735cef3770a5fb4330437c2db3fd63e88b69c4251"
+            },
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7365636f6e64206672616d65",
+              "ciphertext": "7b9b0fe8eaee9551d3a645949616f0ff6b304cc3006283024327e980"
+            }
+          ]
+        },
+        "reconnect": {
+          "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+          "initiatorEphemeralPrivate": "7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b",
+          "responderEphemeralPrivate": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+          "message1": "25be8242b3487c1e26cc637cc3bf123d9f6657806b28bd02a345a756b909687901b69cb1ab6cab0828e593cd7ef782ca757d3b09990d3e7ecb8cf533a367365af19e289268f44f9dd941f3accfcfa35d80f671c9e85954f00a5b8649dfb3121a",
+          "message2": "93fe99923d25cd9024db4f5c76919ce125a05a56f2456f364945b61f5d8d4b61e34321e5fc250484def11a664aebac86",
+          "handshakeHash": "550c1b303c253a271408aaa7aa851459f914fcc440367e72106defe0056eed09",
+          "transport": [
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7b226964223a312c226d6574686f64223a22474554222c2270617468223a222f6170692f6865616c7468227d",
+              "ciphertext": "6d6c34944e7ee0a6adfb9c675f655ab5a7d653ffab416cd81c18cd1f23ef055cb19133b6db1664d10f6e6ef3d2c97dea2b0a8e7a9d4aba832445f78b"
+            },
+            {
+              "direction": "serverToDevice",
+              "plaintext": "7b226964223a312c22737461747573223a3230302c22626f6479223a226f6b227d",
+              "ciphertext": "5ad274ad941c7cd51c5e4bf0a9c658c8b51ab66cb73b6dca39f03cae6a80b62bab30524c690dcdb60e621c50303a0fbb28"
+            },
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7365636f6e64206672616d65",
+              "ciphertext": "2ce09c466b170069c0ced18f607ae203d7cd30262ad1a0e4ae8095aa"
+            }
+          ]
+        }
+      },
+      {
+        "name": "set_d",
+        "description": "A psk that is not a counting pattern, and ephemerals 0x01, 0x02, 0x03, 0x04 repeated.",
+        "serverStaticPrivate": "3333333333333333333333333333333333333333333333333333333333333333",
+        "serverStaticPublic": "7b0d47d93427f8311160781c7c733fd89f88970aef490d8aa0ee19a4cb8a1b14",
+        "serverEd25519Seed": "6666666666666666666666666666666666666666666666666666666666666666",
+        "serverEd25519Public": "34b4d9043156cb6dcf0beb0a2949b7559c940d2bcb6dbe8c53a9b30278e3a746",
+        "serverId": "yd2maqv346ryeuddytkeiy3bda",
+        "deviceStaticPrivate": "9999999999999999999999999999999999999999999999999999999999999999",
+        "deviceStaticPublic": "ba193836cff1f4e866c139715d306408d26a76f76d638a39afc1001084d25411",
+        "deviceHash": "585bce906e41c409922aa97be59f54e19383115377b471c05edebf91b1d4b5e5",
+        "prologue": "61696167656e742d72656c61792d7631007964326d61717633343672796575646479746b65697933626461",
+        "pairing": {
+          "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+          "psk": "aab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d",
+          "initiatorEphemeralPrivate": "0101010101010101010101010101010101010101010101010101010101010101",
+          "responderEphemeralPrivate": "0202020202020202020202020202020202020202020202020202020202020202",
+          "message1": "a4e09292b651c278b9772c569f5fa9bb13d906b46ab68c9df9dc2b4409f8a2090af2f48af9551dd9c4ab68f96e524831e6d0ea26b30537e03538e40f9600d4172f79e8ce9cb94f9f24a4859e5474d0c0e20798a3c177a5cb619f9cb38a58ce68",
+          "message2": "ce8d3ad1ccb633ec7b70c17814a5c76ecd029685050d344745ba05870e587d59d08927afc0176f0b6f96bc511ea76086",
+          "handshakeHash": "36d423b40dbd9632b74c2c4b2cfa1faf2826705576f360f6098ca7436ce44302",
+          "sas": "386554",
+          "transport": [
+            {
+              "direction": "deviceToServer",
+              "plaintext": "61696167656e742d706169722d636f6e6669726d2d7631",
+              "ciphertext": "930fb354bf1a9db24ef5d285d8706528750b233570a913f827d8bc809815e73d3378e8da43f897"
+            },
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7b226964223a312c226d6574686f64223a22474554222c2270617468223a222f6170692f6865616c7468227d",
+              "ciphertext": "2fffeabd395c8d9943a93c6c1c2e29fb85b0e0d2fa1097f4c8a39f466b4370df18328dd1041b4da3696596c9ee64d7f552b2d1d26040cd2120b0b44a"
+            },
+            {
+              "direction": "serverToDevice",
+              "plaintext": "7b226964223a312c22737461747573223a3230302c22626f6479223a226f6b227d",
+              "ciphertext": "80730ca646a862b8d1ff2e28efcd973bb80ad748c5ad6ee1b317100eac57bc40c28adf956b3fdade77366dd9783de351b4"
+            },
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7365636f6e64206672616d65",
+              "ciphertext": "8389b956cbeee016511af82975613d87b466ad0c3483b3394b41fab6"
+            }
+          ]
+        },
+        "reconnect": {
+          "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+          "initiatorEphemeralPrivate": "0303030303030303030303030303030303030303030303030303030303030303",
+          "responderEphemeralPrivate": "0404040404040404040404040404040404040404040404040404040404040404",
+          "message1": "5dfedd3b6bd47f6fa28ee15d969d5bb0ea53774d488bdaf9df1c6e0124b3ef22e65c92ae5fcbf15663cd4abfe180902df9e4b605c47d764170544699405f453a9b95a86cd3618734c96501f312f722740ad2a9f5e9bb997be33fe3eb29a0fbd6",
+          "message2": "ac01b2209e86354fb853237b5de0f4fab13c7fcbf433a61c019369617fecf10b719e3326b8304edd2be6b9fa20bbf01e",
+          "handshakeHash": "9a5b92ae27e3852c2331f84df62ae53fc3808c5cc16d8e6c859811d950c8cfbc",
+          "transport": [
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7b226964223a312c226d6574686f64223a22474554222c2270617468223a222f6170692f6865616c7468227d",
+              "ciphertext": "f9ddeea0d5d355cc2b9f62bb6b12be453de03d0558ad3a9086e8cf7c7c0db25edeb57d3258b3d1b5e43cc8a4d2c642b648f8d59f9d8549ea8bebb9d3"
+            },
+            {
+              "direction": "serverToDevice",
+              "plaintext": "7b226964223a312c22737461747573223a3230302c22626f6479223a226f6b227d",
+              "ciphertext": "acf957f9a9479c62867862f33d2f213e0b2c2e05607a73e8667685fa43bda592a62ea0183ae76978b595a424820410f1ff"
+            },
+            {
+              "direction": "deviceToServer",
+              "plaintext": "7365636f6e64206672616d65",
+              "ciphertext": "de732684f54adb433ebb68527946af9bb6fdf4247292a257183353b8"
+            }
+          ]
+        }
+      }
+    ],
+    "handshakeFaults": [
+      {
+        "name": "reconnect_m1_flip_byte_0",
+        "description": "IK message 1 with one bit flipped in byte 0; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "beda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f06",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_flip_byte_31",
+        "description": "IK message 1 with one bit flipped in byte 31; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7a5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f06",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_flip_byte_32",
+        "description": "IK message 1 with one bit flipped in byte 32; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5d170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f06",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_flip_byte_63",
+        "description": "IK message 1 with one bit flipped in byte 63; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18056ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f06",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_flip_byte_64",
+        "description": "IK message 1 with one bit flipped in byte 64; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18157ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f06",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_flip_byte_95",
+        "description": "IK message 1 with one bit flipped in byte 95; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f07",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_flip_byte_0",
+        "description": "IK message 2 with one bit flipped in byte 0; the device must refuse it.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "c787135f1e118c6f85eaefea7e4a840fc1f73614d16a39b2b02674ab022cc13188f6a5c8b431bd99c58656e4f991a7ab",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_flip_byte_31",
+        "description": "IK message 2 with one bit flipped in byte 31; the device must refuse it.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "c687135f1e118c6f85eaefea7e4a840fc1f73614d16a39b2b02674ab022cc13088f6a5c8b431bd99c58656e4f991a7ab",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_flip_byte_32",
+        "description": "IK message 2 with one bit flipped in byte 32; the device must refuse it.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "c687135f1e118c6f85eaefea7e4a840fc1f73614d16a39b2b02674ab022cc13189f6a5c8b431bd99c58656e4f991a7ab",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_flip_byte_47",
+        "description": "IK message 2 with one bit flipped in byte 47; the device must refuse it.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "c687135f1e118c6f85eaefea7e4a840fc1f73614d16a39b2b02674ab022cc13188f6a5c8b431bd99c58656e4f991a7aa",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_low_order_ephemeral_zero",
+        "description": "Message 1 whose ephemeral key is the low-order point zero; the server must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "00000000000000000000000000000000000000000000000000000000000000005c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f06",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_low_order_ephemeral_zero",
+        "description": "Message 2 whose ephemeral key is the low-order point zero; the device must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "000000000000000000000000000000000000000000000000000000000000000088f6a5c8b431bd99c58656e4f991a7ab",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_low_order_ephemeral_one",
+        "description": "Message 1 whose ephemeral key is the low-order point one; the server must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "01000000000000000000000000000000000000000000000000000000000000005c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f06",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_low_order_ephemeral_one",
+        "description": "Message 2 whose ephemeral key is the low-order point one; the device must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "010000000000000000000000000000000000000000000000000000000000000088f6a5c8b431bd99c58656e4f991a7ab",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_low_order_ephemeral_order8_a",
+        "description": "Message 1 whose ephemeral key is the low-order point order8_a; the server must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b8005c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f06",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_low_order_ephemeral_order8_a",
+        "description": "Message 2 whose ephemeral key is the low-order point order8_a; the device must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b80088f6a5c8b431bd99c58656e4f991a7ab",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_low_order_ephemeral_p_minus_1",
+        "description": "Message 1 whose ephemeral key is the low-order point p_minus_1; the server must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f06",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_low_order_ephemeral_p_minus_1",
+        "description": "Message 2 whose ephemeral key is the low-order point p_minus_1; the device must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f88f6a5c8b431bd99c58656e4f991a7ab",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_low_order_static_zero",
+        "description": "A well-formed message 1 whose encrypted static key is the low-order point zero; the server must refuse the static Diffie-Hellman.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b38a60d78b1ff531cac0c6f66a671ff502eda6cbe490a83af4b7d5e763cf655e7ca268daa089ae280dd5527ff6ec22db2cf8bcc219b1baed1cfa9ed7b6382c7f6",
+        "fault": "low_order_static",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_low_order_static_order8_b",
+        "description": "A well-formed message 1 whose encrypted static key is the low-order point order8_b; the server must refuse the static Diffie-Hellman.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b673a98c412afdf381ddcde333af2100b2a9e307a11160d29935f10abec6944b0aae5bf664a47425bce151314c724cd79c0d4b7998fae7ad4d05844c0b2ca06ff",
+        "fault": "low_order_static",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_wrong_prologue",
+        "description": "A well-formed message 1 made with the prologue of another serverId; the server must refuse it (the prologue is part of the transcript).",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d181647731eff6b29c40f32ba8dba0b4b2e374d4c5454be9f98ab2ab801bce8d922f",
+        "fault": "wrong_prologue",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_truncated_95",
+        "description": "Message 1 cut to 95 bytes (a full one is 96); refused as too short.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_truncated_64",
+        "description": "Message 1 cut to 64 bytes (a full one is 96); refused as too short.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d181",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_truncated_32",
+        "description": "Message 1 cut to 32 bytes (a full one is 96); refused as too short.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_truncated_0",
+        "description": "Message 1 cut to 0 bytes (a full one is 96); refused as too short.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_truncated_47",
+        "description": "Message 2 cut to 47 bytes (a full one is 48); refused as too short.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "c687135f1e118c6f85eaefea7e4a840fc1f73614d16a39b2b02674ab022cc13188f6a5c8b431bd99c58656e4f991a7",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_truncated_32",
+        "description": "Message 2 cut to 32 bytes (a full one is 48); refused as too short.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "c687135f1e118c6f85eaefea7e4a840fc1f73614d16a39b2b02674ab022cc131",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_truncated_0",
+        "description": "Message 2 cut to 0 bytes (a full one is 48); refused as too short.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_extended",
+        "description": "Message 1 with one extra byte after the payload tag; refused (the extra bytes are not a valid payload).",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e8efd8b4dd19aad1d306dd741fa254f0600",
+        "fault": "extended",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_extended",
+        "description": "Message 2 with one extra byte after the payload tag; refused.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "c687135f1e118c6f85eaefea7e4a840fc1f73614d16a39b2b02674ab022cc13188f6a5c8b431bd99c58656e4f991a7ab00",
+        "fault": "extended",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m1_payload",
+        "description": "A valid message 1 that carries one byte of payload; the relay's handshakes carry none (no 0-RTT data), so it is refused.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b5c170cc96141099ba8b168e93ee4ff4feee4e221dc287227966fd3ee7a22d18156ddc875b6d9d4ef62a2b57a5ee3b52e97a4e39f3f64160ea045d5f41691c97525",
+        "fault": "payload",
+        "reason": "payload",
+        "error": "handshake"
+      },
+      {
+        "name": "reconnect_m2_payload",
+        "description": "A valid message 2 that carries one byte of payload; refused by the device.",
+        "protocol": "Noise_IK_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "c687135f1e118c6f85eaefea7e4a840fc1f73614d16a39b2b02674ab022cc13195cfd75fbad52967556a206eab6fc6af9b",
+        "fault": "payload",
+        "reason": "payload",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_flip_byte_0",
+        "description": "IKpsk2 message 1 with one bit flipped in byte 0; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c206fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000e",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_flip_byte_31",
+        "description": "IKpsk2 message 1 with one bit flipped in byte 31; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558253e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000e",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_flip_byte_32",
+        "description": "IKpsk2 message 1 with one bit flipped in byte 32; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e254f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000e",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_flip_byte_63",
+        "description": "IKpsk2 message 1 with one bit flipped in byte 63; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557d321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000e",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_flip_byte_64",
+        "description": "IKpsk2 message 1 with one bit flipped in byte 64; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c331ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000e",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_flip_byte_95",
+        "description": "IKpsk2 message 1 with one bit flipped in byte 95; the server must refuse it (an AEAD tag fails).",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000f",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_flip_byte_0",
+        "description": "IKpsk2 message 2 with one bit flipped in byte 0; the device must refuse it.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "da48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31a2b1a7e8fa05c09239dad97a0b5fdf88d",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_flip_byte_31",
+        "description": "IKpsk2 message 2 with one bit flipped in byte 31; the device must refuse it.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "db48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31b2b1a7e8fa05c09239dad97a0b5fdf88d",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_flip_byte_32",
+        "description": "IKpsk2 message 2 with one bit flipped in byte 32; the device must refuse it.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "db48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31a2a1a7e8fa05c09239dad97a0b5fdf88d",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_flip_byte_47",
+        "description": "IKpsk2 message 2 with one bit flipped in byte 47; the device must refuse it.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "db48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31a2b1a7e8fa05c09239dad97a0b5fdf88c",
+        "fault": "bitflip",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_low_order_ephemeral_zero",
+        "description": "Message 1 whose ephemeral key is the low-order point zero; the server must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "0000000000000000000000000000000000000000000000000000000000000000e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000e",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_low_order_ephemeral_zero",
+        "description": "Message 2 whose ephemeral key is the low-order point zero; the device must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "00000000000000000000000000000000000000000000000000000000000000002b1a7e8fa05c09239dad97a0b5fdf88d",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_low_order_ephemeral_one",
+        "description": "Message 1 whose ephemeral key is the low-order point one; the server must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "0100000000000000000000000000000000000000000000000000000000000000e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000e",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_low_order_ephemeral_one",
+        "description": "Message 2 whose ephemeral key is the low-order point one; the device must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "01000000000000000000000000000000000000000000000000000000000000002b1a7e8fa05c09239dad97a0b5fdf88d",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_low_order_ephemeral_order8_a",
+        "description": "Message 1 whose ephemeral key is the low-order point order8_a; the server must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000e",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_low_order_ephemeral_order8_a",
+        "description": "Message 2 whose ephemeral key is the low-order point order8_a; the device must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b8002b1a7e8fa05c09239dad97a0b5fdf88d",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_low_order_ephemeral_p_minus_1",
+        "description": "Message 1 whose ephemeral key is the low-order point p_minus_1; the server must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7fe354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000e",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_low_order_ephemeral_p_minus_1",
+        "description": "Message 2 whose ephemeral key is the low-order point p_minus_1; the device must refuse the Diffie-Hellman input.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f2b1a7e8fa05c09239dad97a0b5fdf88d",
+        "fault": "low_order",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_low_order_static_zero",
+        "description": "A well-formed message 1 whose encrypted static key is the low-order point zero; the server must refuse the static Diffie-Hellman.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d3655825287e5f67b8d5aa8c8462aaf5e315353382f473d8c8092139fe947a95a584dd11ac4ec9241380c32bd8366f1c649cac1d1d2984e97f061421ff6c05ed124f04273",
+        "fault": "low_order_static",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_low_order_static_order8_b",
+        "description": "A well-formed message 1 whose encrypted static key is the low-order point order8_b; the server must refuse the static Diffie-Hellman.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252d87963c72e0a24ecf7fa1e0badd0bc632b036148d88e9d193165e78788d2c04dbfb8588bcbab69af8684eb600611efb2e71c1cc7d9a862bdb1a675ecc99dee27",
+        "fault": "low_order_static",
+        "reason": "dh",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_wrong_prologue",
+        "description": "A well-formed message 1 made with the prologue of another serverId; the server must refuse it (the prologue is part of the transcript).",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557cde209f8424be0c229bee20e1692f0f856134741c093691e6aa01d679e2569770",
+        "fault": "wrong_prologue",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_truncated_95",
+        "description": "Message 1 cut to 95 bytes (a full one is 96); refused as too short.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a13900",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_truncated_64",
+        "description": "Message 1 cut to 64 bytes (a full one is 96); refused as too short.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_truncated_32",
+        "description": "Message 1 cut to 32 bytes (a full one is 96); refused as too short.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_truncated_0",
+        "description": "Message 1 cut to 0 bytes (a full one is 96); refused as too short.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_truncated_47",
+        "description": "Message 2 cut to 47 bytes (a full one is 48); refused as too short.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "db48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31a2b1a7e8fa05c09239dad97a0b5fdf8",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_truncated_32",
+        "description": "Message 2 cut to 32 bytes (a full one is 48); refused as too short.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "db48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31a",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_truncated_0",
+        "description": "Message 2 cut to 0 bytes (a full one is 48); refused as too short.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "",
+        "fault": "truncated",
+        "reason": "length",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_extended",
+        "description": "Message 1 with one extra byte after the payload tag; refused (the extra bytes are not a valid payload).",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe170dcc8e6b99effb94642b342a139000e00",
+        "fault": "extended",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_extended",
+        "description": "Message 2 with one extra byte after the payload tag; refused.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "db48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31a2b1a7e8fa05c09239dad97a0b5fdf88d00",
+        "fault": "extended",
+        "reason": "auth",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m1_payload",
+        "description": "A valid message 1 that carries one byte of payload; the relay's handshakes carry none (no 0-RTT data), so it is refused.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "server",
+        "message": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252e354f7ca5de4f24f4297a8d1a9c65327ef79b31315b0e217345524c21e99557c321ceb951bfaea5a58bc05a35f9febe1b500f058f80ee09508489660caccdfee20",
+        "fault": "payload",
+        "reason": "payload",
+        "error": "handshake"
+      },
+      {
+        "name": "pairing_m2_payload",
+        "description": "A valid message 2 that carries one byte of payload; refused by the device.",
+        "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+        "receiver": "device",
+        "message": "db48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31a799d140f61013e29f22a6646927e806484",
+        "fault": "payload",
+        "reason": "payload",
+        "error": "handshake"
+      }
+    ]
+  }
+}

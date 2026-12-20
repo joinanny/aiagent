@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+import { env, runInDurableObject } from 'cloudflare:test';
+import {
+  Client,
+  bytes,
+  connectDevice,
+  connectDeviceQuery,
+  connectServer,
+  dev,
+  deviceProtocols,
+  freshServerId,
+  http,
+} from './helpers';
+import { parseControl, parseDeviceOffer, routeRequest } from '../src/proto';
+
+const nowSec = () => Math.floor(Date.now() / 1000);
+
+describe('review_r6 findings', () => {
+  // R6-1: Pair window stays open when the DO closes a stalled/unresponsive server socket (1009 / 1013)
+  // because DO-initiated close paths do not delete pairUntil and acceptDevice does not check server open state.
+  it('R6-1: DO-initiated 1009 close on an unresponsive server socket must close pairUntil', async () => {
+    const id = freshServerId();
+    // Server client end never calls accept(), modeling a stalled/half-open peer that does not echo Close.
+    const r1 = await http(`/v0/server/${id}`, {
+      headers: { Upgrade: 'websocket', 'X-Relay-Server-Key': 'a'.repeat(64) },
+    });
+    expect(r1.status).toBe(101);
+    const stub = env.RELAY.get(env.RELAY.idFromName(id));
+    await runInDurableObject(stub, async (room, st) => {
+      const sws = st.getWebSockets('server')[0];
+      await room.webSocketMessage(sws, JSON.stringify({ op: 'pair', until: nowSec() + 60 }));
+      // Oversize control (> MAX_CONTROL) triggers safeClose(ws, 1009, 'control too big')
+      await room.webSocketMessage(sws, ' '.repeat(9000));
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    // Expected: server socket was closed by the DO, so the pair window must be closed (403).
+    // Actual: pairUntil remains in storage and acceptDevice admits an arbitrary device (101).
+    const devRes = await connectDevice(id, dev(3));
+    expect(devRes.res.status).toBe(403);
+  });
+
+  // R6-2: A denied device whose close handshake has not completed is still listed by getWebSockets('device'):
+  // (a) webSocketMessage still forwards its in-flight binary frames to the server;
+  // (b) a reconnecting server is sent {op:'open'} for the already-denied device.
+  it('R6-2a: denied device socket must not forward in-flight frames after deny', async () => {
+    const id = freshServerId();
+    const s1 = (await connectServer(id)).c!;
+    s1.ws.send(JSON.stringify({ op: 'allow', devices: [dev(1)] }));
+    let d1!: Client;
+    await expect.poll(async () => {
+      const r = await connectDevice(id, dev(1));
+      if (r.c) d1 = r.c;
+      return r.res.status;
+    }).toBe(101);
+    const open1 = await s1.nextJson();
+    s1.inbox.length = 0;
+
+    const stub = env.RELAY.get(env.RELAY.idFromName(id));
+    await runInDurableObject(stub, async (room, st) => {
+      const sws = st.getWebSockets('server')[0];
+      const dws = st.getWebSockets(`c${open1.conn}`)[0];
+      await room.webSocketMessage(sws, JSON.stringify({ op: 'deny', device: dev(1) }));
+      // Simulated runtime-delivered frame still in flight after deny called safeClose(dws, 1008)
+      await room.webSocketMessage(dws, bytes(0xde, 0xad));
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    const binaryFrames = s1.inbox.filter((m) => m instanceof ArrayBuffer);
+    expect(binaryFrames.length).toBe(0);
+    void d1;
+  });
+
+  it('R6-2b: denied device with incomplete close handshake must not be re-announced as open on server reconnect', async () => {
+    const id = freshServerId();
+    const s1 = (await connectServer(id)).c!;
+    s1.ws.send(JSON.stringify({ op: 'allow', devices: [dev(1)] }));
+    await expect.poll(async () => (await connectDevice(id, dev(1))).res.status).toBe(101);
+
+    // Client does not call accept(), modeling a malicious/stalled device ignoring the 1008 Close frame.
+    const stalled = await http(`/v0/device/${id}`, {
+      headers: { Upgrade: 'websocket', 'Sec-WebSocket-Protocol': deviceProtocols(dev(1)) },
+    });
+    expect(stalled.status).toBe(101);
+    await s1.nextJson(); // probe open
+    const openStalled = await s1.nextJson();
+    expect(openStalled).toMatchObject({ op: 'open', device: dev(1) });
+
+    s1.ws.send(JSON.stringify({ op: 'deny', device: dev(1) }));
+    expect(await s1.nextJson()).toEqual({ op: 'denied', device: dev(1) });
+
+    const s2 = (await connectServer(id)).c!;
+    await new Promise((r) => setTimeout(r, 150));
+    const reopens = s2.inbox.map((m) => JSON.parse(m as string)).filter((m) => m.op === 'open' && m.device === dev(1));
+    expect(reopens).toEqual([]);
+  });
+
+  // R6-3: In LEGACY_DEVICE_QUERY="1" mode, acceptDevice unconditionally echoes
+  // Sec-WebSocket-Protocol: aiagent.relay.v1 even when the client offered no subprotocols (violates RFC 6455 §4.1).
+  it('R6-3: legacy query admission without Sec-WebSocket-Protocol offer must not echo a subprotocol', async () => {
+    const id = freshServerId();
+    const s = (await connectServer(id)).c!;
+    s.ws.send(JSON.stringify({ op: 'allow', devices: [dev(1)] }));
+    await expect.poll(async () => (await connectDevice(id, dev(1))).res.status).toBe(101);
+
+    const legacy = await connectDeviceQuery(id, dev(1), { LEGACY_DEVICE_QUERY: '1' });
+    expect(legacy.res.status).toBe(101);
+    expect(legacy.res.headers.get('Sec-WebSocket-Protocol')).toBeNull();
+  });
+
+  // R6-4: In LEGACY_DEVICE_QUERY="1" mode, duplicate ?device= parameters (or conflicting ?device= + subprotocol)
+  // are accepted using the first query value instead of refused.
+  it('R6-4: legacy query mode must refuse duplicate ?device= parameters', () => {
+    const sid = 'a'.repeat(26);
+    const u = new URL(`https://x/v0/device/${sid}?device=${dev(1)}&device=${dev(2)}`);
+    expect(routeRequest('GET', u, { legacyQuery: true })).toBeNull();
+  });
+
+  // R6-5: parseDeviceOffer uses String.prototype.trim() (accepting non-OWS control/Unicode whitespace
+  // like VT \x0b, FF \x0c, NBSP \u00a0) instead of HTTP OWS (SP/HTAB) only; workerd Headers allows \x0b/\x0c/\xa0.
+  it('R6-5: Worker and parseDeviceOffer reject non-OWS whitespace (VT/FF/NBSP) in Sec-WebSocket-Protocol', async () => {
+    const id = freshServerId();
+    const s = (await connectServer(id)).c!;
+    s.ws.send(JSON.stringify({ op: 'allow', devices: [dev(1)] }));
+    await expect.poll(async () => (await connectDevice(id, dev(1))).res.status).toBe(101);
+    const resVt = await http(`/v0/device/${id}`, {
+      headers: { Upgrade: 'websocket', 'Sec-WebSocket-Protocol': `aiagent.relay.v1,\x0baiagent.device.${dev(1)}` },
+    });
+    const resNbsp = await http(`/v0/device/${id}`, {
+      headers: { Upgrade: 'websocket', 'Sec-WebSocket-Protocol': `aiagent.relay.v1,\u00a0aiagent.device.${dev(1)}` },
+    });
+    expect(resVt.status).toBe(404);
+    expect(resNbsp.status).toBe(404);
+    expect(parseDeviceOffer(`aiagent.relay.v1,\x0baiagent.device.${dev(1)}`)).toBeNull();
+    expect(parseDeviceOffer(`aiagent.relay.v1,\u00a0aiagent.device.${dev(1)}`)).toBeNull();
+  });
+
+  // R6-6: Query refusal check url.searchParams.has('device') is case-sensitive, so ?DEVICE=<hash>
+  // with a valid subprotocol offer is still accepted (101) instead of 404, allowing URL log leakage.
+  it('R6-6: case-variant ?DEVICE= query parameter is refused even with a valid subprotocol', async () => {
+    const id = freshServerId();
+    const s = (await connectServer(id)).c!;
+    s.ws.send(JSON.stringify({ op: 'allow', devices: [dev(1)] }));
+    await expect.poll(async () => (await connectDevice(id, dev(1))).res.status).toBe(101);
+    const res = await http(
+      `/v0/device/${id}?DEVICE=${dev(1)}`,
+      { headers: { Upgrade: 'websocket', 'Sec-WebSocket-Protocol': deviceProtocols(dev(1)) } },
+      { LEGACY_DEVICE_QUERY: undefined },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  // R6-7: hasAmbiguousKeys uses k.toLowerCase(), missing Unicode long-s (\u017f) which Go strings.EqualFold
+  // folds to 's' in "devices"; parseControl also accepts JSON floats/exponents like 1.0/1e0 that Go rejects.
+  it('R6-7a: parseControl rejects Unicode long-s case-fold variant of devices (Go EqualFold matches it)', () => {
+    const now = nowSec();
+    expect(parseControl(`{"op":"allow","devices":["${dev(1)}"],"device\\u017f":[]}`, now)).toBeNull();
+  });
+
+  it('R6-7b: parseControl rejects non-canonical integer encodings (1e0, 2.0) that Go decodeControl rejects', () => {
+    const now = nowSec();
+    expect(parseControl('{"op":"close","conn":1e0,"gen":2.0}', now)).toBeNull();
+  });
+});

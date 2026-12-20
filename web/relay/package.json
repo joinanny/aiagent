@@ -1,0 +1,19 @@
+{
+  "name": "aiagent-relay-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "V6 relay slice W2: the browser Noise client (decision W-B, docs/adr/0004). Test path, off by default.",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test --test-timeout=120000 vectors.test.mjs \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  }
+}

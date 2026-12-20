@@ -1,0 +1,9 @@
+; packaging/aiagent-osuser-isolate@.service — started by the admin service
+; whenever a room's duty is set: an external room sees only its own home.
+[Unit]
+Description=Apply the duty isolation of the OS user %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/aiagent/osuser.sh isolate %i
+TimeoutStartSec=45

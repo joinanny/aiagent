@@ -1,0 +1,25 @@
+; packaging/aiagent-tmux@.service — the tmux server agents and sign-ins run in.
+;
+; aiagent@ is sandboxed: it cannot create a tmux socket and its home is
+; read-only, so a tmux server started BY it could not save a sign-in. This unit
+; starts the server outside that sandbox, so signing in from the web works on a
+; machine where nobody has opened tmux yet.
+[Unit]
+Description=tmux server for AI Agent World (%i)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=%i
+WorkingDirectory=%h
+Environment=PATH=%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+; "-": the session already exists when the unit is started again.
+; One session holds every agent, a window each ("tmuxWindow" in
+; workspaces.json). Set its name per machine with a drop-in.
+Environment=AIAGENT_TMUX=aiagent
+ExecStart=-/usr/bin/tmux new-session -d -s ${AIAGENT_TMUX} -n host "/usr/local/lib/aiagent/host-menu.py || sleep infinity"
+; Stopping or restarting this unit must never kill the agents inside.
+KillMode=process
+
+[Install]
+WantedBy=default.target

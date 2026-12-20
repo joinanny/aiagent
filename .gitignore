@@ -1,0 +1,20 @@
+# build output
+/aiagent
+/dist/
+*.test
+
+# local state that must never be committed
+*.token
+state.json
+audit.jsonl
+workspaces.json
+
+# Claude Code worktrees: separate checkouts that live here but are not
+# part of this repository. git add -A picked them up once as gitlinks.
+.claude/worktrees/
+
+# Headless worker checkouts, one per attempt, under the repository they branch from.
+.worktrees/
+
+# X1 interop script: a mutated copy of the web relay client, removed on exit
+web/relay/.interop-mutant.*/

@@ -1,0 +1,26 @@
+# aiagent relay, PRODUCTION (owner approved 2026-12-16, gate G3).
+# Route: https://relay.joinanny.com (a Workers custom domain on the joinanny.com zone; no per-customer path routing).
+# Deploy: npx wrangler deploy -c wrangler.production.toml   (the owner's wrangler login)
+# This relay only carries Noise-encrypted frames and a key-hash allowlist; wording rule: "AI-assisted review,
+# not an independent audit". Rollback: npx wrangler rollback -c wrangler.production.toml
+name = "aiagent-relay"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+workers_dev = false
+routes = [{ pattern = "relay.joinanny.com", custom_domain = true }]
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "RelayRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelayRoom"]
+
+[[ratelimits]]
+name = "CONNECT_LIMIT"
+namespace_id = "4302"
+simple = { limit = 20, period = 60 }
+
+[observability]
+enabled = false

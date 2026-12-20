@@ -1,0 +1,20 @@
+{
+  "name": "aiagent-relay-web-spike",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "V6 relay slices V2 + W1: vector harness and two web candidates (W-A Go WASM, W-B noble + JS Noise). SPIKE, test keys only, not served by the app.",
+  "scripts": {
+    "build:wa": "sh w-a/build.sh",
+    "test": "node --test \"test/*.test.mjs\"",
+    "bench": "node bench/bench.mjs",
+    "size": "node bench/size.mjs",
+    "chrome": "node bench/chrome.mjs",
+    "live": "node live/live.mjs"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0"
+  }
+}

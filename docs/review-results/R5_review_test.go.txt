@@ -1,0 +1,42 @@
+package relayclient
+
+import (
+	"testing"
+	"time"
+)
+
+type gateHandler struct {
+	*NoiseHandler
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (g *gateHandler) ServeGen(id, gen uint32, p []byte) ([]byte, error) {
+	close(g.entered)
+	<-g.release
+	return g.NoiseHandler.ServeGen(id, gen, p)
+}
+
+func TestReviewR5ServeGenAfterClosedGenLeaks(t *testing.T) {
+	r := newHandlerRig(t)
+	g := &gateHandler{NoiseHandler: r.h, entered: make(chan struct{}), release: make(chan struct{})}
+	s := newR4Session(t, g)
+	s.control([]byte(`{"op":"open","conn":7,"gen":1}`))
+	_, m1, err := r.dev.StartReconnect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.dispatch(7, m1)
+	<-g.entered                // worker is inside ServeGen (handshake not yet started)
+	s.control([]byte(`{"op":"closed","conn":7,"gen":1}`)) // ClosedGen(7,1) runs now: a no-op
+	close(g.release)
+	s.cancel()
+	s.wg.Wait()
+	time.Sleep(50 * time.Millisecond)
+	r.h.mu.Lock()
+	n := len(r.h.conns)
+	r.h.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("leaked %d Noise session(s) after the connection was closed", n)
+	}
+}

@@ -1,0 +1,23 @@
+# Local-only workerd configuration for Vitest. No account, no network.
+name = "aiagent-relay-v0-test"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "RelayRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelayRoom"]
+
+[vars]
+# The query transport for deviceHash is refused unless this is "1" (ADR 0003): only the echo/preview tests need it.
+LEGACY_DEVICE_QUERY = "1"
+
+# The Worker refuses every upgrade without this binding (it fails closed), so the
+# tests go through a real local limiter. The limit is high so the suite never trips it.
+[[ratelimits]]
+name = "CONNECT_LIMIT"
+namespace_id = "4301"
+simple = { limit = 100000, period = 60 }

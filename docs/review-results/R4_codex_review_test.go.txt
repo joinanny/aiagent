@@ -1,0 +1,105 @@
+package relayclient
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+)
+
+func reviewSession(t *testing.T, h Handler) *session {
+	t.Helper()
+	c := &Client{Handler: h, TeardownTimeout: 20 * time.Millisecond}
+	c.defaults()
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &session{c: c, conn: newFakeConn(), ctx: ctx, cancel: cancel, conns: map[uint32]*connState{}}
+	t.Cleanup(func() { cancel(); s.wg.Wait() })
+	return s
+}
+
+func TestReviewR4MalformedGenerationIgnored(t *testing.T) {
+	for _, gen := range []string{"null", "0"} {
+		t.Run("echo_closed_"+gen, func(t *testing.T) {
+			s := reviewSession(t, EchoHandler{})
+			s.control([]byte(`{"op":"open","conn":7,"gen":2}`))
+			s.control([]byte(fmt.Sprintf(`{"op":"closed","conn":7,"gen":%s}`, gen)))
+			s.mu.Lock()
+			alive := s.conns[7] != nil
+			s.mu.Unlock()
+			if !alive {
+				t.Fatal("malformed present gen widened to id-only closed")
+			}
+		})
+		t.Run("noise_open_"+gen, func(t *testing.T) {
+			s := reviewSession(t, &NoiseHandler{})
+			s.control([]byte(`{"op":"open","conn":7,"gen":2}`))
+			s.control([]byte(fmt.Sprintf(`{"op":"open","conn":7,"gen":%s}`, gen)))
+			if got := s.conn.(*fakeConn).written(); len(got) != 0 {
+				t.Fatalf("malformed open emitted an id-only close: %s", got[0].b)
+			}
+		})
+	}
+}
+
+// The old connection has not handshaken yet. Its delayed cleanup must not
+// remove the replacement's authenticated session after the timeout expires.
+func TestReviewR4LateClosedDeletesReplacement(t *testing.T) {
+	r := newHandlerRig(t)
+	h := &genDelayedCloser{NoiseHandler: r.h, entered: make(chan struct{}), release: make(chan struct{})}
+	s := reviewSession(t, h)
+	s.open(7, 1)
+	done := make(chan struct{})
+	go func() { s.drop(7, false); close(done) }()
+	genWait(t, h.entered)
+	genWait(t, done)
+	s.open(7, 2)
+	device, _ := r.open(t, 7)
+	defer device.Close()
+	r.h.mu.Lock()
+	replacement := r.h.conns[7]
+	r.h.mu.Unlock()
+	close(h.release)
+	waitFor(t, func() bool { return s.c.running.Load() == 0 })
+	r.h.mu.Lock()
+	same := r.h.conns[7] == replacement
+	r.h.mu.Unlock()
+	if !same {
+		t.Error("late Closed(old id) deleted replacement Noise session")
+	}
+	if _, err := replacement.Seal(nil); err != nil {
+		t.Errorf("replacement is unusable: %v", err)
+	}
+}
+
+func TestReviewR4HungCallbacksCountsCallbacks(t *testing.T) {
+	h := &blockingCloser{release: make(chan struct{})}
+	c := &Client{Handler: h, TeardownTimeout: 20 * time.Millisecond}
+	c.defaults()
+	defer close(h.release)
+	c.callClosed(context.Background(), []uint32{1, 2, 3})
+	if got := c.HungCallbacks(); got != 3 {
+		t.Fatalf("3 abandoned callbacks, HungCallbacks()=%d", got)
+	}
+}
+
+func TestReviewR4SeventeenthCallbackSkippedAndSlotRecovers(t *testing.T) {
+	h := &blockingCloser{release: make(chan struct{})}
+	c := &Client{Handler: h, TeardownTimeout: 20 * time.Millisecond}
+	c.defaults()
+	ids := make([]uint32, 16)
+	for i := range ids {
+		ids[i] = uint32(i)
+	}
+	c.callClosed(context.Background(), ids)
+	waitFor(t, func() bool { return h.calls.Load() == 16 })
+	c.callClosed(context.Background(), []uint32{17})
+	if got := h.calls.Load(); got != 16 {
+		t.Errorf("17th callback ran: %d", got)
+	}
+	close(h.release)
+	waitFor(t, func() bool { return c.running.Load() == 0 })
+	c.callClosed(context.Background(), []uint32{18})
+	if got := h.calls.Load(); got != 17 {
+		t.Errorf("slot failed to recover: %d", got)
+	}
+}

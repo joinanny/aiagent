@@ -1,0 +1,49 @@
+package relayclient
+
+import (
+	"testing"
+	"time"
+)
+
+// R6 deterministic interleaving: the revoke lands after AcceptReconnect returned and before the handler installs the session.
+func TestR6RevokeBetweenAcceptReconnectAndInstall(t *testing.T) {
+	h, id, _ := newStoreRig(t)
+	a := pairedDevice(t, h, id, "aaaaaaaaaaaa", "tok-a")
+	rc, m1, _ := a.StartReconnect()
+	type res struct {
+		m2  []byte
+		err error
+	}
+	out := make(chan res, 1)
+	k := connRef{5, 7}
+	go func() {
+		m2, err := h.ServeGen(5, 7, m1)
+		out <- res{m2, err}
+	}()
+	// wait until the handshake has reserved its slot (Lock #1 passed), then hold the handler lock
+	for {
+		h.mu.Lock()
+		_, ok := h.pending[k]
+		if ok {
+			break // keep h.mu held: the handshake will block at its second Lock
+		}
+		h.mu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond) // AcceptReconnect finishes, goroutine waits on h.mu
+	if _, err := h.Server.RevokeDevice(a.Hash()); err != nil { // not h.RevokeDevice: it would need h.mu
+		t.Fatal(err)
+	}
+	h.mu.Unlock()
+	r := <-out
+	if r.err == nil {
+		if _, err := rc.Finish(r.m2); err == nil {
+			t.Fatal("handshake of a revoked device completed: msg2 was sent and the handler holds a session (relay conn never closed)")
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.conns) != 0 {
+		t.Fatalf("handler holds %d conn(s) of a revoked device", len(h.conns))
+	}
+}
