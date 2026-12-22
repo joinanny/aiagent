@@ -163,6 +163,13 @@ type Session struct {
 	ChildTally    *ChildTally    `json:"childTally,omitempty"`
 	Watches       []Watch        `json:"watches,omitempty"`
 	LastCI        *Watch         `json:"lastCI,omitempty"`
+	// CLIVersion is the Claude Code this session's process runs. CLIOutdated
+	// and CLIInstalled are set when the installed one is newer; CLIRestart is
+	// then "ready" or "busy" when the web can restart it (cli_restart.go).
+	CLIVersion   string `json:"cliVersion,omitempty"`
+	CLIInstalled string `json:"cliInstalled,omitempty"`
+	CLIOutdated  bool   `json:"cliOutdated,omitempty"`
+	CLIRestart   string `json:"cliRestart,omitempty"`
 	// Model is the model id of the session's latest reply (e.g. claude-opus-5-5).
 	Model string `json:"model,omitempty"`
 	// ModelRevert is the latest automatic return of this session's model to

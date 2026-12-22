@@ -817,7 +817,8 @@ body:not([data-phase="night"]) .focusHint { color: #2C3654 }
 .houseRoof, .houseBody, .wfBanner, .sideDoor, .flowLine, .flowStrip, .npc, .plqStep { position: absolute }
 
 /* ---------- v14: model row, quota advice ---------- */
-.modelRow { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px }
+.modelRow { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; flex-wrap: wrap }
+.cliStale { flex-basis: 100%; order: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
 .modelChip { padding: 3px 10px; border-radius: 999px; background: rgba(155,123,224,.22); color: #DCCBFF; font-size: 13px; font-weight: 600 }
 .modelRow select { background: var(--sky); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; color: inherit; font: inherit; font-size: 13px }
 .advice { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--sky3); border: 1px solid var(--line) }
