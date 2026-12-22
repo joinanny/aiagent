@@ -406,6 +406,7 @@ func (c *Collector) collectLocked(ctx context.Context) Snapshot {
 			}
 		}
 	}
+	installed := c.installedClaudeVersion()
 	for i := range snap.Sessions {
 		ss := &snap.Sessions[i]
 		if ss.Model == "" {
@@ -423,6 +424,7 @@ func (c *Collector) collectLocked(ctx context.Context) Snapshot {
 		if ss.Prompt == nil && ss.MessageVia == "channel" {
 			ss.Prompt = c.Channels.Prompt(ss.SessionID)
 		}
+		c.decideCLI(ss, installed) // after the prompts: a question is not rest
 	}
 	sort.SliceStable(snap.Sessions, func(i, j int) bool {
 		a, b := snap.Sessions[i], snap.Sessions[j]

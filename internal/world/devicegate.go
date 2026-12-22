@@ -52,7 +52,7 @@ var deviceRoutes = map[string][]string{
 		`/relay/bind-proof`,
 		// keys: choosing an answer in an agent's menu; admin: the per-session
 		// admin toggle (audited, a session setting, not a machine one)
-		`/sessions/[A-Za-z0-9-]+/(message|stop|name|look|answer|model|mode|resume|pending/cancel|keys|admin)`,
+		`/sessions/[A-Za-z0-9-]+/(message|stop|name|look|answer|model|mode|resume|restart|pending/cancel|keys|admin)`,
 		`/sessions/[A-Za-z0-9-]+/sent/[mq][0-9-]+[0-9a-f]+/(edit|cancel)`,
 		// the PM chat and its proposals, the Job board (not deleting tasks) and
 		// agcmd runs: all of it is directing agents, which a phone already does
