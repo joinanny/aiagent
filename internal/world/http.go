@@ -46,6 +46,7 @@
 //	                                   spawned session: kill its aiagent-ws-*
 //	                                   tmux session, drop its record
 //	POST /aiagent/api/sessions/:id/parent token (admin) — {parent: id|""} put a session under another, or back in the list (adopt.go)
+//	POST /aiagent/api/sessions/:id/restart token — stop and resume on the installed claude
 //	POST /aiagent/api/sessions/:id/resume token — start a stopped session on its
 //	                                   own conversation, in the background
 //	                                   (claude --bg --resume); nothing typed
@@ -693,6 +694,7 @@ func (s *Service) Mount(app *fiber.App) {
 	// admin only (not in userRoutes)
 	api.Post("/sessions/:id/remove", s.handleRemoveEnded)
 	api.Post("/sessions/:id/resume", s.handleResume)
+	api.Post("/sessions/:id/restart", s.handleRestart)
 	api.Get("/sessions/:id/messages", s.handleMessages)
 	api.Get("/sessions/:id/suggest", s.handleSuggest)
 	api.Post("/uploads", s.handleUpload)
@@ -1361,6 +1363,19 @@ func (s *Service) handleResume(c fiber.Ctx) error {
 			s.applyDeferredRename(c.Context(), id)
 		}
 		return fiber.Map{"sessionId": id, "state": state}, err
+	})
+}
+
+// handleRestart is stop then resume in one audited write, for a session on an
+// older Claude Code. Admin and admin's phone only, as resume is.
+func (s *Service) handleRestart(c fiber.Ctx) error {
+	id := c.Params("id")
+	return s.mutate(c, "aiagent.restart", []string{id}, func() (any, error) {
+		err := s.Collector.RestartSession(c.Context(), id)
+		if err == nil {
+			s.applyDeferredRename(c.Context(), id)
+		}
+		return fiber.Map{"sessionId": id}, err
 	})
 }
 

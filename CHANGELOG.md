@@ -3,6 +3,12 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.32.38 (2026-12-23)
+
+- feat(sessions): after Claude Code is updated, a session still running the old version says so under its model, with one button that stops it and brings the same conversation back on the new version (`POST /aiagent/api/sessions/:id/restart`, admin and the admin's phone, audited `aiagent.restart`). It waits while the session is working or has a question open. Installs that do not name the binary by its version (npm) show nothing.
+- fix(resume): Resume, wake and "Send to agent" failed with `AIAGENT_SESSION_COPY_ONLY` for a stopped background job: it keeps the options it was started with, and Claude Code 2.1.354 answers any flag with a copy. The copy is removed and the session is brought back without flags.
+- feat(gpunode): `gpunode`, an MCP server for sharing one GPU box (tokens, roles, quotas, training and deployment from fixed recipes). A separate command; nothing in the service changes. See `docs/GPUNODE.md`.
+
 ## v1.32.37 (2026-12-16)
 
 - feat(relay): slice relay-quota, on branch `feat/relay-quota` (AI-assisted, not reviewed, not deployed; gate G1 stays; no version bump). A per-host "use the relay" switch (`useRelay` in `policy.json`, default off; admin only `POST /relay/enable` audited as `aiagent.relayEnable`, `GET /relay/status`; both refuse a user token and anything that came over the relay): `--relay-noise` dials the relay only while it is on. Relay Worker: an optional Ed25519 entitlement token (`ENTITLEMENT_PUBKEY`, public key only; unset = exactly as before) sent in a new `register` control message, device cap from the token, live minutes per day and upload bytes per month in the Durable Object (Worker variables `QUOTA_MINUTES_PER_DAY`, `QUOTA_UPLOAD_MB_PER_MONTH`, `QUOTA_TIERS`), refusals with close codes 4403 and 4429. Presence check ("still here?", 10 min Starter, random 90 to 120 min Max and Ultra, 60 s to answer, closes only that connection) over two bridge routes with no new mux frame. `GET /relay/status` shows connected, bound and the quota numbers. See `docs/V6_RELAY_QUOTA.md` for what is not enforced yet.
