@@ -3,6 +3,11 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## Unreleased
+
+- **Breaking for room users:** `POST /reviews/:id/decision` is admin only (403 `AIAGENT_ADMIN_ONLY`). A room's user and their phone still read a review and compose a reply, but no longer pass it or send it back.
+- feat: requests for the admin (merge requests). The admin's pass of a room's review page records a pending request; a second approval sends the reviewed commit, as a git bundle made by the room, to the one pinned admin session, which reports with `aiagent admin-action done|failed`; the room is told how it ended. Nothing is made until `<state>/merge-repos.json` lists the repository with its rooms. New: `GET /admin-actions`, `POST /admin-actions/:id/(approve|reject|retry)` (audited), a `review` push for a waiting request. Rooms need the same release to make bundles. Decision record: `docs/adr/0005-admin-actions.md`.
+
 ## v1.32.37 (2026-12-16)
 
 - feat(relay): slice relay-quota, on branch `feat/relay-quota` (AI-assisted, not reviewed, not deployed; gate G1 stays; no version bump). A per-host "use the relay" switch (`useRelay` in `policy.json`, default off; admin only `POST /relay/enable` audited as `aiagent.relayEnable`, `GET /relay/status`; both refuse a user token and anything that came over the relay): `--relay-noise` dials the relay only while it is on. Relay Worker: an optional Ed25519 entitlement token (`ENTITLEMENT_PUBKEY`, public key only; unset = exactly as before) sent in a new `register` control message, device cap from the token, live minutes per day and upload bytes per month in the Durable Object (Worker variables `QUOTA_MINUTES_PER_DAY`, `QUOTA_UPLOAD_MB_PER_MONTH`, `QUOTA_TIERS`), refusals with close codes 4403 and 4429. Presence check ("still here?", 10 min Starter, random 90 to 120 min Max and Ultra, 60 s to answer, closes only that connection) over two bridge routes with no new mux frame. `GET /relay/status` shows connected, bound and the quota numbers. See `docs/V6_RELAY_QUOTA.md` for what is not enforced yet.
