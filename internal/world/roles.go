@@ -304,6 +304,8 @@ var userRoutes = map[string][]*regexp.Regexp{
 		`/me`, `/guides/user-(manual|slides)`, `/sow-template`, `/snapshot`, `/events`, `/models`, `/reviews`,
 		// their own rules, read-only (userrules.go)
 		`/rules/mine`,
+		// their own room's requests to the admin, read-only (admin_actions.go)
+		`/admin-actions`,
 		`/sessions/[A-Za-z0-9-]+`, `/sessions/[A-Za-z0-9-]+/(messages|suggest|sent)`,
 		`/uploads/[A-Za-z0-9.-]+`,
 		`/faces`, `/faces/account`, `/faces/sessions/[A-Za-z0-9-]+`,

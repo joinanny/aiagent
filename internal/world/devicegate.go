@@ -40,6 +40,8 @@ var deviceRoutes = map[string][]string{
 		`/dashboard`,
 		// rules (userrules.go): a user's own, an admin's inbox and editor
 		`/rules/mine`, `/rules/requests`, `/tokens/[0-9a-f]{12}/rules`,
+		// what rooms ask the admin to do next (admin_actions.go)
+		`/admin-actions`,
 	},
 	"PUT":    {`/faces/(account|settings)`, `/faces/sessions/[A-Za-z0-9-]+`},
 	"DELETE": {`/faces/account`, `/faces/sessions/[A-Za-z0-9-]+`},
@@ -66,6 +68,9 @@ var deviceRoutes = map[string][]string{
 		// userRoutes still keeps both admin only
 		`/sessions`, `/missions`,
 		`/reviews/[A-Za-z0-9._-]+/(view|compose|decision)`,
+		// the second yes before a merge: an admin phone may give it (owner);
+		// userRoutes lists none of these
+		`/admin-actions/aa[0-9]{8}-[0-9]{6}-[0-9a-f]{8}/(approve|reject|retry)`,
 		// tied to the phone: they end with it (devices.go RevokeDevice)
 		`/tokens`, `/tokens/[0-9a-f]{12}/(revoke|reissue|duty)`, `/tokens/self/duty`,
 		// a pairing code for a user token the phone just made or reissued:

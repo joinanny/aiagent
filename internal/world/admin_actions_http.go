@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -128,4 +129,69 @@ func (s *Service) requestMerge(c fiber.Ctx, room string, page *Review, expect st
 		return fiber.Map{"reason": "สร้างรายการไม่สำเร็จ"}
 	}
 	return fiber.Map{"id": a.ID}
+}
+
+// handleAdminActions lists the records: all for an admin; for a room's user
+// its own room's, without who decided or which session got them.
+func (s *Service) handleAdminActions(c fiber.Ctx) error {
+	list, err := s.actions.list()
+	if err != nil {
+		return s.fail(c, err)
+	}
+	if who := identity(c); who.Role != RoleAdmin {
+		list = slices.DeleteFunc(list, func(a AdminAction) bool { return who.OSUser == "" || a.Room != who.OSUser })
+		for i := range list {
+			list[i].DecidedBy, list[i].AdminSessionID, list[i].MessageID = "", "", ""
+		}
+	}
+	return c.JSON(okEnv(fiber.Map{"actions": list}))
+}
+
+// answerAction runs an admin's write on one record. userRoutes already keeps
+// users out; the role is checked here again.
+func (s *Service) answerAction(c fiber.Ctx, rpc string, params []string, fn func(id string) (AdminAction, error)) error {
+	if identity(c).Role != RoleAdmin {
+		return c.Status(fiber.StatusForbidden).JSON(failEnv("AIAGENT_ADMIN_ONLY", "ต้องใช้ token ของ admin"))
+	}
+	id := strings.Clone(c.Params("id"))
+	if !adminActionIDRE.MatchString(id) {
+		return s.fail(c, errActionNotFound)
+	}
+	return s.mutate(c, rpc, append([]string{id}, params...), func() (any, error) {
+		a, err := fn(id)
+		return fiber.Map{"action": a}, err
+	})
+}
+
+func badActionBody(c fiber.Ctx) error {
+	return c.Status(fiber.StatusBadRequest).JSON(failEnv("AIAGENT_BAD_REQUEST", "ข้อมูลที่ส่งมาไม่ใช่ JSON ที่ถูกต้อง"))
+}
+
+func (s *Service) handleAdminActionApprove(c fiber.Ctx) error {
+	var body struct {
+		Commit string `json:"commit"`
+	}
+	if err := c.Bind().Body(&body); err != nil {
+		return badActionBody(c)
+	}
+	return s.answerAction(c, "aiagent.adminActionApprove", []string{body.Commit}, func(id string) (AdminAction, error) {
+		return s.actions.approve(id, body.Commit, subject(c))
+	})
+}
+
+func (s *Service) handleAdminActionReject(c fiber.Ctx) error {
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if err := c.Bind().Body(&body); err != nil {
+		return badActionBody(c)
+	}
+	return s.answerAction(c, "aiagent.adminActionReject", []string{body.Reason}, func(id string) (AdminAction, error) {
+		return s.actions.reject(id, body.Reason, subject(c))
+	})
+}
+
+// TODO: retry only changes the state until sending exists (plan slice 7).
+func (s *Service) handleAdminActionRetry(c fiber.Ctx) error {
+	return s.answerAction(c, "aiagent.adminActionRetry", nil, s.actions.retry)
 }

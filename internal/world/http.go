@@ -755,6 +755,10 @@ func (s *Service) Mount(app *fiber.App) {
 	api.Get("/reviews/:id/code", s.handleReviewCode)
 	api.Post("/reviews/:id/compose", s.handleReviewCompose)
 	api.Post("/reviews/:id/decision", s.handleReviewDecision)
+	api.Get("/admin-actions", s.handleAdminActions)
+	api.Post("/admin-actions/:id/approve", s.handleAdminActionApprove)
+	api.Post("/admin-actions/:id/reject", s.handleAdminActionReject)
+	api.Post("/admin-actions/:id/retry", s.handleAdminActionRetry)
 	// anything else under /aiagent stays 404 (never the webinit SPA)
 	app.All("/aiagent/*", hidden)
 }

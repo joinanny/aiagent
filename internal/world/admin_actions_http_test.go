@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -220,5 +221,144 @@ func TestASecondPassOfTheBranchSupersedes(t *testing.T) {
 	}
 	if len(got) != 2 || got[first["id"].(string)] != "superseded" || got[next["id"].(string)] != "pending" {
 		t.Fatalf("%v", got)
+	}
+}
+
+// ---------- endpoints ----------
+
+// pendingActions is a service with one waiting request of room-a and one of
+// room-b.
+func pendingActions(t *testing.T) (e *env, admin, userA string, a, b AdminAction) {
+	t.Helper()
+	e, admin, userA, _, _ = actionEnv(t)
+	if _, _, err := e.store.AddUser("room-b", "room-b"); err != nil {
+		t.Fatal(err)
+	}
+	a = mustAdd(t, e.svc.actions, actionRequest("room-a", 1, "feat/a"))
+	b = mustAdd(t, e.svc.actions, actionRequest("room-b", 2, "feat/b"))
+	return e, admin, userA, a, b
+}
+
+func listedActions(t *testing.T, e *env, token string) (int, []AdminAction) {
+	t.Helper()
+	code, _, raw := e.do(t, "GET", apiPrefix+"/admin-actions", token, "")
+	var env struct {
+		Details struct {
+			Actions []AdminAction `json:"actions"`
+		} `json:"details"`
+	}
+	_ = json.Unmarshal([]byte(raw), &env)
+	return code, env.Details.Actions
+}
+
+func TestAdminActionListIsScopedToTheRoom(t *testing.T) {
+	e, admin, userA, a, b := pendingActions(t)
+	if _, err := e.svc.actions.approve(a.ID, actionCommit, "aiagent-token@10.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	code, list := listedActions(t, e, admin)
+	if code != 200 || len(list) != 2 || list[0].ID != b.ID || list[1].DecidedBy == "" {
+		t.Fatalf("admin = %d %+v", code, list)
+	}
+	code, list = listedActions(t, e, userA)
+	if code != 200 || len(list) != 1 || list[0].ID != a.ID || list[0].Status != "approved" || list[0].DecidedBy != "" {
+		t.Fatalf("user = %d %+v", code, list)
+	}
+}
+
+func TestOnlyTheAdminAnswersAnAdminAction(t *testing.T) {
+	e, _, userA, a, _ := pendingActions(t)
+	who, _ := e.store.Identify(userA)
+	_, userPhone, err := e.store.AddDevice(who, DeviceInfo{Name: "UserPhone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{userA, userPhone} {
+		for tail, body := range map[string]string{"approve": `{"commit":"` + actionCommit + `"}`, "reject": `{"reason":"no"}`, "retry": `{}`} {
+			if code, _, raw := e.do(t, "POST", apiPrefix+"/admin-actions/"+a.ID+"/"+tail, tok, body); code != 403 || !strings.Contains(raw, "AIAGENT_ADMIN_ONLY") {
+				t.Errorf("user %s = %d %s", tail, code, raw)
+			}
+		}
+	}
+	if code, list := listedActions(t, e, userPhone); code != 200 || len(list) != 1 {
+		t.Errorf("user phone list = %d %+v", code, list)
+	}
+	if got := statusOf(t, e.svc.actions, a.ID); got != "pending" {
+		t.Fatalf("status = %s", got)
+	}
+}
+
+func TestAdminApprovesRejectsAndRetries(t *testing.T) {
+	e, admin, _, a, b := pendingActions(t)
+	post := func(token, id, tail, body string) (int, string) {
+		t.Helper()
+		next(e)
+		code, _, raw := e.do(t, "POST", apiPrefix+"/admin-actions/"+id+"/"+tail, token, body)
+		return code, raw
+	}
+	approve := `{"commit":"` + actionCommit + `"}`
+	if code, raw := post(admin, a.ID, "approve", `{"commit":"`+strings.Repeat("b", 40)+`"}`); code != 409 {
+		t.Fatalf("other commit = %d %s", code, raw)
+	}
+	if code, raw := post(admin, a.ID, "approve", `{}`); code != 409 {
+		t.Fatalf("no commit = %d %s", code, raw)
+	}
+	if code, raw := post(admin, a.ID, "approve", approve); code != 200 || !strings.Contains(raw, `"approved"`) {
+		t.Fatalf("approve = %d %s", code, raw)
+	}
+	if code, raw := post(admin, a.ID, "approve", approve); code != 409 {
+		t.Fatalf("second approve = %d %s", code, raw)
+	}
+	if code, raw := post(admin, a.ID, "retry", `{}`); code != 200 {
+		t.Fatalf("retry = %d %s", code, raw)
+	}
+	if code, raw := post(admin, b.ID, "reject", `{}`); code != 400 {
+		t.Fatalf("reject without reason = %d %s", code, raw)
+	}
+	if code, raw := post(admin, b.ID, "reject", `{"reason":"not yet"}`); code != 200 || !strings.Contains(raw, `"rejected"`) {
+		t.Fatalf("reject = %d %s", code, raw)
+	}
+	if code, raw := post(admin, "aa20261222-100000-deadbeef", "approve", approve); code != 404 {
+		t.Fatalf("unknown = %d %s", code, raw)
+	}
+	log, _ := os.ReadFile(e.auditFP)
+	for _, rpc := range []string{"aiagent.adminActionApprove", "aiagent.adminActionReject", "aiagent.adminActionRetry"} {
+		if !strings.Contains(string(log), rpc) {
+			t.Errorf("audit has no %s", rpc)
+		}
+	}
+}
+
+func TestAdminPhoneAndAdminDutyApprove(t *testing.T) {
+	e, _, _, a, b := pendingActions(t)
+	_, phone, err := e.store.AddDevice(Identity{Role: RoleAdmin}, DeviceInfo{Name: "AdminPhone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, list := listedActions(t, e, phone); code != 200 || len(list) != 2 {
+		t.Fatalf("phone list = %d %+v", code, list)
+	}
+	if code, _, raw := e.do(t, "POST", apiPrefix+"/admin-actions/"+a.ID+"/approve", phone, `{"commit":"`+actionCommit+`"}`); code != 200 {
+		t.Fatalf("phone approve = %d %s", code, raw)
+	}
+	next(e)
+	if code, _, raw := e.do(t, "POST", apiPrefix+"/admin-actions/"+a.ID+"/retry", phone, `{}`); code != 200 {
+		t.Fatalf("phone retry = %d %s", code, raw)
+	}
+	next(e)
+	if code, _, raw := e.do(t, "POST", apiPrefix+"/admin-actions/"+b.ID+"/reject", phone, `{"reason":"no"}`); code != 200 {
+		t.Fatalf("phone reject = %d %s", code, raw)
+	}
+
+	// an admin-duty account is answered by the main service, not by its room
+	d, _, boss, _, _, _ := roomAdminEnv(t)
+	writeMergeRepos(t, d.store.dir, `{"aiagent":{"project":"team/aiagent","target":"develop"}}`)
+	c := mustAdd(t, d.svc.actions, actionRequest("vibe", 3, "feat/c"))
+	if code, list := listedActions(t, d, boss); code != 200 || len(list) != 1 {
+		t.Fatalf("boss list = %d %+v", code, list)
+	}
+	next(d)
+	if code, _, raw := d.do(t, "POST", apiPrefix+"/admin-actions/"+c.ID+"/approve", boss, `{"commit":"`+actionCommit+`"}`); code != 200 {
+		t.Fatalf("boss approve = %d %s", code, raw)
 	}
 }
