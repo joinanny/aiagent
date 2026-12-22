@@ -599,6 +599,7 @@ function adminActionCard (a) {
     h('dl', { class: 'kv' }, row('project', a.project), row('target', a.target), row('commit', a.commit),
       row('MR', a.mrIid ? '!' + a.mrIid : ''), row('merge', a.mergeCommit), row('UAT', a.uat !== 'na' ? a.uat : ''), row('error', a.failCode)),
     a.reason ? h('p', null, a.reason) : null,
+    a.status === 'approved' && a.waiting ? h('p', null, serverText(a.waiting)) : null,
     buttons.includes('reject') ? why : null,
     buttons.length ? h('div', { class: 'actionBtns' },
       buttons.includes('approve') ? h('button', { type: 'button', class: 'pri', onclick: () => answer('/approve', { commit: a.commit }) }, tr('อนุมัติ MR')) : null,

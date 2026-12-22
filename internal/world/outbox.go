@@ -392,6 +392,7 @@ func (s *Service) StartOutbox(ctx context.Context) {
 				if s.Store.Enabled() {
 					s.FlushOutbox(ctx, time.Now())
 					s.Collector.reapRelays(ctx, time.Now())
+					s.dispatchAdminActions(ctx)
 				}
 			}
 		}

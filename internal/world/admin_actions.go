@@ -92,6 +92,11 @@ type AdminAction struct {
 	FailCode       string     `json:"failCode,omitempty"`
 	ResultAt       *time.Time `json:"resultAt,omitempty"`
 	RoomNotifiedAt *time.Time `json:"roomNotifiedAt,omitempty"`
+	// Waiting is why an approved action has not been sent yet.
+	Waiting string `json:"waiting,omitempty"`
+	// Retries counts the admin's retries after a failure: the message then
+	// says to look for an existing branch and MR first.
+	Retries int `json:"retries,omitempty"`
 }
 
 // finishedAt is when a finished record ended; zero while it is still open.
@@ -289,8 +294,30 @@ func (st *adminActionStore) add(req adminActionRequest) (AdminAction, error) {
 	return out, err
 }
 
-// move changes one record from a status in from to status to.
-func (st *adminActionStore) move(id, to string, from []string, fn func(*AdminAction, time.Time) error) (AdminAction, error) {
+// move changes one record from a status in from to status to; fn, when
+// given, sets the fields that go with it.
+func (st *adminActionStore) move(id, to string, from []string, fn func(*AdminAction)) (AdminAction, error) {
+	return st.change(id, from, func(a *AdminAction, _ time.Time) error {
+		if fn != nil {
+			fn(a)
+		}
+		a.Status = to
+		return nil
+	})
+}
+
+// edit changes a record's fields, whatever its status.
+func (st *adminActionStore) edit(id string, fn func(*AdminAction)) error {
+	_, err := st.change(id, nil, func(a *AdminAction, _ time.Time) error {
+		fn(a)
+		return nil
+	})
+	return err
+}
+
+// change runs fn on one record and saves it; from, when given, is the
+// statuses it may be in.
+func (st *adminActionStore) change(id string, from []string, fn func(*AdminAction, time.Time) error) (AdminAction, error) {
 	var out AdminAction
 	err := st.update(func(list []AdminAction) ([]AdminAction, error) {
 		list = st.prune(list)
@@ -299,13 +326,12 @@ func (st *adminActionStore) move(id, to string, from []string, fn func(*AdminAct
 			return nil, errActionNotFound
 		}
 		a := list[i]
-		if !slices.Contains(from, a.Status) {
+		if from != nil && !slices.Contains(from, a.Status) {
 			return nil, ErrConflict("รายการนี้อยู่ในสถานะ " + a.Status)
 		}
 		if err := fn(&a, st.now().UTC()); err != nil {
 			return nil, err
 		}
-		a.Status = to
 		list[i], out = a, a
 		return list, nil
 	})
@@ -314,11 +340,11 @@ func (st *adminActionStore) move(id, to string, from []string, fn func(*AdminAct
 
 // approve takes the commit the admin saw, so what is approved is what was shown.
 func (st *adminActionStore) approve(id, commit, by string) (AdminAction, error) {
-	return st.move(id, actionApproved, []string{actionPending}, func(a *AdminAction, now time.Time) error {
+	return st.change(id, []string{actionPending}, func(a *AdminAction, now time.Time) error {
 		if commit != a.Commit {
 			return &APIError{409, "AIAGENT_ACTION_COMMIT", "commit ไม่ตรงกับรายการ โหลดหน้าใหม่แล้วตรวจอีกครั้ง"}
 		}
-		a.DecidedAt, a.DecidedBy = &now, by
+		a.Status, a.DecidedAt, a.DecidedBy = actionApproved, &now, by
 		return nil
 	})
 }
@@ -328,8 +354,8 @@ func (st *adminActionStore) reject(id, reason, by string) (AdminAction, error) {
 	if reason == "" || utf8.RuneCountInString(reason) > adminActionReasonMax {
 		return AdminAction{}, ErrBadRequest("ต้องใส่เหตุผล ไม่เกิน 500 ตัวอักษร")
 	}
-	return st.move(id, actionRejected, []string{actionPending}, func(a *AdminAction, now time.Time) error {
-		a.Reason, a.DecidedAt, a.DecidedBy = Redact(reason), &now, by
+	return st.change(id, []string{actionPending}, func(a *AdminAction, now time.Time) error {
+		a.Status, a.Reason, a.DecidedAt, a.DecidedBy = actionRejected, Redact(reason), &now, by
 		return nil
 	})
 }
@@ -337,8 +363,10 @@ func (st *adminActionStore) reject(id, reason, by string) (AdminAction, error) {
 // retry puts a record that was not sent, or failed, back to approved. The
 // approval itself stands.
 func (st *adminActionStore) retry(id string) (AdminAction, error) {
-	return st.move(id, actionApproved, []string{actionApproved, actionFailed}, func(a *AdminAction, _ time.Time) error {
-		a.SentAt, a.MessageID, a.AdminSessionID, a.FailCode, a.ResultAt = nil, "", "", "", nil
-		return nil
+	return st.move(id, actionApproved, []string{actionApproved, actionFailed}, func(a *AdminAction) {
+		if a.Status == actionFailed {
+			a.Retries++
+		}
+		a.SentAt, a.MessageID, a.AdminSessionID, a.FailCode, a.ResultAt, a.RoomNotifiedAt = nil, "", "", "", nil, nil
 	})
 }

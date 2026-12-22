@@ -20,6 +20,7 @@ type actionRoom struct {
 	reviews   []Review
 	status    int
 	decisions int
+	bundle    []byte
 }
 
 func roomReview(id, branch string) Review {
@@ -31,6 +32,10 @@ func (r *actionRoom) serve(t *testing.T, o *OSUsers, name string) {
 	t.Helper()
 	instance(t, o, name, func(w http.ResponseWriter, q *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(q.URL.Path, "/admin-actions/bundle") {
+			_, _ = w.Write(r.bundle)
+			return
+		}
 		if q.Method == "GET" {
 			_ = json.NewEncoder(w).Encode(okEnv(map[string]any{"reviews": r.reviews}))
 			return

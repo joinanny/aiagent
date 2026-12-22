@@ -191,7 +191,7 @@ func (s *Service) handleAdminActionReject(c fiber.Ctx) error {
 	})
 }
 
-// TODO: retry only changes the state until sending exists (plan slice 7).
+// retry puts it back in line; the next tick sends it (adminsend.go).
 func (s *Service) handleAdminActionRetry(c fiber.Ctx) error {
 	return s.answerAction(c, "aiagent.adminActionRetry", nil, s.actions.retry)
 }

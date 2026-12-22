@@ -142,6 +142,8 @@ type Service struct {
 
 	// actions is what rooms ask the admin to do next (admin_actions.go)
 	actions *adminActionStore
+	// actionSend keeps sends to the admin one at a time (adminsend.go)
+	actionSend sync.Mutex
 	// OSUsers is set when each user token gets its own OS user (osusers.go).
 	OSUsers *OSUsers
 	// rootClaudeAt is when root's Claude was last made to refresh
