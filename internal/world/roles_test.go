@@ -34,6 +34,8 @@ func TestUserTokenLifecycleAndLimits(t *testing.T) {
 		{"GET", "/tokens"}, {"POST", "/tokens"}, {"POST", "/tokens/x/revoke"}, {"GET", "/accounts"}, {"GET", "/Accounts"}, {"GET", "/accounts/"},
 		{"POST", "/accounts/claude/login"}, {"POST", "/clis/update"}, {"POST", "/policy"}, {"POST", "/codex/model"}, {"GET", "/TOKENS"},
 		{"POST", "/sessions/abc/resume"}, {"POST", "/missions"}, {"GET", "/pm"}, {"GET", "/tasks"}, {"POST", "/pm/reset"}, {"POST", "/tasks/T-0001/delete"}, {"GET", "/sessions/%2561bc"},
+		// a user reads a review but only the admin answers it
+		{"POST", "/reviews/r20261221-000000-abcdef01/decision"},
 	} {
 		body := ""
 		if p.m == "POST" {

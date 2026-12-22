@@ -326,7 +326,8 @@ var userRoutes = map[string][]*regexp.Regexp{
 		`/sessions/[A-Za-z0-9-]+/sent/[mq][0-9-]+[0-9a-f]+/(edit|cancel)`,
 		// a queued message: only its sender or the admin (sent.go)
 		`/sessions/[A-Za-z0-9-]+/sent/[mq][0-9-]+[0-9a-f]+/(edit|cancel)`,
-		`/reviews/[A-Za-z0-9._-]+/(view|compose|decision)`,
+		// a user reads a review and may compose a reply; only the admin answers it (decision)
+		`/reviews/[A-Za-z0-9._-]+/(view|compose)`,
 	),
 }
 

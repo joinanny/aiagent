@@ -416,6 +416,7 @@ var EN = {
   '✅ ตกลง ปิดงาน': '✅ Accept and close',
   'คัดลอกข้อความ': 'Copy the message',
   'ส่งให้ agent': 'Send to the agent',
+  'ดูได้อย่างเดียว — admin เป็นผู้ตรวจและกดผ่าน ถ้ามีคำถามหรือต้องการแก้ให้บอก agent ในห้องของตัวเอง': 'View only — the admin reviews and passes. If you have a question or want a change, tell your agent in your own room',
   'กำลังอ่านหน้าตรวจ…': 'Reading the review page…',
   'ตรวจทีละข้อในหน้า (ผ่าน / ต้องแก้ไข) แล้วกดยืนยันผลตรวจ': 'Judge each section in the page (pass / needs changes), then confirm',
   'ยืนยันผลตรวจ': 'Confirm review',

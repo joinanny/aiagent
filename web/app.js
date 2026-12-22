@@ -4836,14 +4836,15 @@ async function openReview (id) {
     r.summary ? h('p', null, r.summary) : null,
     reviewRounds(r),
     status,
-    note,
-    picRow,
-    itemsBox,
-    legacyBox,
+    // a room's user may read a review but not answer it: only the admin passes or sends one back
+    isUser() ? h('p', { class: 'note' }, tr('ดูได้อย่างเดียว — admin เป็นผู้ตรวจและกดผ่าน ถ้ามีคำถามหรือต้องการแก้ให้บอก agent ในห้องของตัวเอง')) : note,
+    isUser() ? null : picRow,
+    isUser() ? null : itemsBox,
+    isUser() ? null : legacyBox,
     sendState,
     handOver,
-    canSend ? null : h('p', { class: 'note' }, cantSendWhy),
-    unconfirmed ? h('div', { class: 'revBtns' }, h('button', { type: 'button', class: 'warn', onclick: e => { const btn = e.currentTarget; onceFor('review:' + r.id, async () => {
+    canSend || isUser() ? null : h('p', { class: 'note' }, cantSendWhy),
+    unconfirmed && !isUser() ? h('div', { class: 'revBtns' }, h('button', { type: 'button', class: 'warn', onclick: e => { const btn = e.currentTarget; onceFor('review:' + r.id, async () => {
       btn.disabled = true
       try {
         const res = await sendAgain(tr('ผลตรวจนี้พิมพ์ให้ agent ไปแล้วแต่ยังไม่ยืนยันว่าถึง ถ้าเปิดดูแล้วไม่ถึงให้กด "ส่งซ้ำ"'))
@@ -4853,7 +4854,7 @@ async function openReview (id) {
         toast(failText(err), true)
       } finally { btn.disabled = false }
     }) } }, tr('ส่งซ้ำ'))) : null,
-    canSend && !(sess && sess.live) ? h('p', { class: 'note' }, tr('session นี้ไม่ได้รันอยู่ — กดส่งแล้ว aiagent จะเปิด session ต่อ (claude --resume) ในโฟลเดอร์ของมันแล้วพิมพ์ข้อความให้')) : null,
+    canSend && !isUser() && !(sess && sess.live) ? h('p', { class: 'note' }, tr('session นี้ไม่ได้รันอยู่ — กดส่งแล้ว aiagent จะเปิด session ต่อ (claude --resume) ในโฟลเดอร์ของมันแล้วพิมพ์ข้อความให้')) : null,
     out].filter(Boolean))
   paint()
   try {
