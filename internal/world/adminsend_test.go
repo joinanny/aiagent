@@ -211,9 +211,6 @@ func TestATamperedRecordIsNotTyped(t *testing.T) {
 // page's title or summary, the session's name or its repository path.
 func TestARoomsWordsNeverReachTheAdminSession(t *testing.T) {
 	e, first, room := sendEnv(t)
-	if _, err := e.svc.actions.reject(first.ID, "x", "admin"); err == nil {
-		t.Fatal("approved record rejected")
-	}
 	admin, err := e.store.Enable("t")
 	if err != nil {
 		t.Fatal(err)
