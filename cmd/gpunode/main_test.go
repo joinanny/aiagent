@@ -68,3 +68,39 @@ func TestQuotaSetFromTheCLI(t *testing.T) {
 		t.Error("quota set for an unknown user succeeded")
 	}
 }
+
+func TestAdminRotatePrintsANewTokenOnce(t *testing.T) {
+	dir := t.TempDir()
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"init", "--state", dir}, &out); err != nil {
+		t.Fatal(err)
+	}
+	old := strings.TrimSpace(out.String()[strings.Index(out.String(), "gpa_"):])
+	out.Reset()
+	if err := run(context.Background(), []string{"admin", "rotate", "--state", dir}, &out); err != nil {
+		t.Fatal(err)
+	}
+	s := out.String()
+	i := strings.Index(s, "gpa_")
+	if i < 0 || strings.TrimSpace(s[i:]) == old {
+		t.Fatalf("admin rotate output %q", s)
+	}
+	if err := run(context.Background(), []string{"admin", "--state", dir}, &out); err == nil {
+		t.Error("admin with no subcommand succeeded")
+	}
+	if err := run(context.Background(), []string{"admin", "show", "--state", dir}, &out); err == nil {
+		t.Error("admin show succeeded")
+	}
+}
+
+func TestDatasetRootFlagRepeats(t *testing.T) {
+	var r roots
+	for _, v := range []string{"/a", "/b"} {
+		if err := r.Set(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(r) != 2 || r[1] != "/b" {
+		t.Fatalf("roots %v", r)
+	}
+}

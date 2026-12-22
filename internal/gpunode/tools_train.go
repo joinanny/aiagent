@@ -102,6 +102,23 @@ var trainTools = []tool{
 		}),
 	},
 	{
+		Name: "dataset_register",
+		Description: "Admin: register a COCO dataset directory that is already on this box (train/ and valid/ each with " +
+			"_annotations.coco.json) as one of your datasets, without copying it. The path must lie inside a --dataset-root " +
+			"after symlinks are resolved. Jobs mount it read-only; dataset_delete only unregisters it. Users cannot see or use it.",
+		InputSchema: object(map[string]any{
+			"name": strProp("dataset name, 1-40 of a-z 0-9 . _ -"),
+			"path": strProp("absolute path of the dataset directory on the box"),
+		}, "name", "path"),
+		adminOnly: true,
+		run: mgrTool(func(s *Server, id Identity, a struct {
+			Name string `json:"name"`
+			Path string `json:"path"`
+		}) (any, error) {
+			return s.mgr.RegisterDataset(id, a.Name, a.Path)
+		}),
+	},
+	{
 		Name:        "dataset_list",
 		Description: "Your datasets with image counts and classes (every user's for the admin).",
 		InputSchema: object(map[string]any{}),

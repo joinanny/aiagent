@@ -23,11 +23,14 @@ type rig struct {
 	user   string
 	userID string
 	run    *fakeRunner
+
+	storePath string
 }
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	st, err := OpenStore(filepath.Join(t.TempDir(), "tokens.json"))
+	storePath := filepath.Join(t.TempDir(), "tokens.json")
+	st, err := OpenStore(storePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +54,7 @@ func newRig(t *testing.T) *rig {
 	s.SetManager(m)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(func() { srv.Close(); run.releaseAll(); cancel(); m.Wait() })
-	return &rig{t: t, srv: srv, admin: admin, user: user, userID: u.ID, run: run}
+	return &rig{t: t, srv: srv, admin: admin, user: user, userID: u.ID, run: run, storePath: storePath}
 }
 
 // rpc posts one JSON-RPC message with token and returns the HTTP status and decoded body.

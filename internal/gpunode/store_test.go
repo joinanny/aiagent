@@ -159,3 +159,37 @@ func TestQuotaIsSetByAdminAndSharedThroughTheFile(t *testing.T) {
 		t.Error("unknown user accepted")
 	}
 }
+
+func TestRotateAdminReplacesTheTokenForEveryReader(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tokens.json")
+	server, err := OpenStore(path) // the running serve process
+	if err != nil {
+		t.Fatal(err)
+	}
+	// rotate works with no admin token yet, like init
+	first, err := server.RotateAdmin()
+	if err != nil || !strings.HasPrefix(first, "gpa_") {
+		t.Fatalf("RotateAdmin with no admin = %q, %v", first, err)
+	}
+	_, u, err := server.AddUser("lew")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli, err := OpenStore(path) // the CLI, a second process
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := cli.RotateAdmin()
+	if err != nil || !strings.HasPrefix(second, "gpa_") || second == first {
+		t.Fatalf("RotateAdmin = %q, %v", second, err)
+	}
+	if _, ok := server.Identify(first); ok {
+		t.Fatal("the old admin token still works after rotate")
+	}
+	if id, ok := server.Identify(second); !ok || id.Role != RoleAdmin {
+		t.Fatalf("Identify(new admin) = %+v, %v", id, ok)
+	}
+	if us := server.Users(); len(us) != 1 || us[0].ID != u.ID {
+		t.Fatalf("rotate lost users: %+v", us)
+	}
+}
