@@ -300,7 +300,7 @@ func (st *adminActionStore) move(id, to string, from []string, fn func(*AdminAct
 		}
 		a := list[i]
 		if !slices.Contains(from, a.Status) {
-			return nil, ErrConflict("รายการนี้อยู่ในสถานะ " + a.Status + " แล้ว")
+			return nil, ErrConflict("รายการนี้อยู่ในสถานะ " + a.Status)
 		}
 		if err := fn(&a, st.now().UTC()); err != nil {
 			return nil, err
