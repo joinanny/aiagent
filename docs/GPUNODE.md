@@ -5,15 +5,20 @@ machine that a few teammates use for their own training and test deploys.
 They reach it only through MCP (Streamable HTTP, JSON responses) with a
 personal token; there is no REST API for them.
 
-Status: **P1** (tokens, roles, `node_status`, `my_usage`). Licences and caps
-(GPU-minutes, images, tokens, VRAM), training, and deploys come in P2 to P4.
+Status: **P3** (tokens and roles; admin-set quotas; datasets, training from
+fixed recipes, a model registry and test deploys). Signed licences (ed25519)
+and the LLM token cap are not built yet; the admin sets quotas directly.
 
 ## Roles
 
 | Token | Prefix | Can |
 |---|---|---|
 | admin (the owner) | `gpa_` | everything, including `user_create`, `user_list`, `user_revoke` |
-| user | `gpu_` | `node_status`, `my_usage` (and, later, train and deploy their own work) |
+| user | `gpu_` | `node_status`, `my_usage`, and datasets, training, models and deploys in their own workspace |
+
+The admin also has `quota_set` and `user_pause`, and sees, cancels and stops
+every user's jobs and deploys. The admin token has no workspace of its own: to
+train, use a user token.
 
 A user never sees admin tools in `tools/list`, and calling one by name is a
 JSON-RPC error. Tokens are shown once; only their SHA-256 is stored, in
@@ -34,6 +39,18 @@ refuses any other address. Run it as a systemd user unit with
 `ExecStart=%h/.local/bin/gpunode serve`. Expose it with a cloudflared tunnel
 whose ingress sends `gpu.joinanny.com` to `http://127.0.0.1:8790`.
 
+Build the recipe image once on the box (it needs the network once; jobs then
+run with `--network=none`):
+
+```sh
+podman build -t localhost/gpunode/rfdetr-seg:1 packaging/gpunode/rfdetr-seg
+```
+
+`serve` flags worth knowing: `--reserve-mib 3072` (VRAM kept for Kokoro, the
+flare node and Windows; the rest is the scheduler's budget), `--disk-path
+/mnt/c --disk-min-gb 50` (uploads are refused when C: runs low, since the WSL
+disk lives there), `--container-mem-mib 12288 --container-cpus 8`.
+
 ## Add a teammate
 
 ```sh
@@ -43,6 +60,96 @@ gpunode user revoke u-…     # ends the token at once
 ```
 
 The admin can do the same over MCP with `user_create` and `user_revoke`.
+
+A new user has a zero quota and cannot train until the admin sets one:
+
+```sh
+gpunode quota set --gpu-min 600 --vram-mib 6000 --images 5000 lew   # flags before the name
+```
+
+or over MCP `quota_set {"user":"lew","gpu_minutes":600}` (omitted fields stay).
+`user_pause {"user":"lew","paused":true}` stops all of the user's jobs and
+deploys at once and refuses new ones; `paused:false` resumes. Lowering a quota
+does not stop running work.
+
+## Quotas and the VRAM queue
+
+| Quota | Counts |
+|---|---|
+| `gpuMinutes` | wall time of training jobs and deploys. `max_minutes` (or `ttl_minutes`) is held from the quota at submit, and only the time actually run is charged when the task ends. |
+| `vramMiB` | the most VRAM a user's running tasks may hold together |
+| `images` | predictions answered by the user's deploys |
+
+Every task declares `vram_mib`. The scheduler starts a queued task when the
+sum reserved by running tasks plus its own fits in the budget (card total minus
+`--reserve-mib`) and in the user's `vramMiB`; oldest first, but a small task
+may pass a large one that does not fit yet. Under WSL the card cannot be capped
+per process (HAMi-core does not work there), so the cap is three layers:
+admission by reservation; `GPUNODE_VRAM_FRACTION` in the container, which the
+recipe image's `sitecustomize.py` passes to
+`torch.cuda.set_per_process_memory_fraction`; and a watchdog that, every 15 s,
+stops the most recently started task when the card has less than 256 MiB free.
+
+## Train and deploy (user)
+
+1. `recipe_list`: the fixed recipes. Today: `rfdetr-seg`, RF-DETR-Seg
+   (Apache-2.0) instance segmentation, sizes `nano`/`small`.
+2. `dataset_upload`: a zip in COCO layout (`train/` and `valid/`, each with
+   `_annotations.coco.json` with polygon `segmentation`; `test/` optional; one
+   top folder around them is fine). Send base64 chunks of at most 700 KB:
+   `{"name":"stacks-v3","offset":0,"data_base64":"…"}`, then the next offsets,
+   with `"done":true` on the last. A failed call says how many bytes the server
+   has; resume from there. The zip is unpacked and checked; classes come from
+   the train annotations (e.g. `flare_stack`, `flame`, `smoke`, `steam`,
+   `cloud`).
+3. `train_submit {"recipe":"rfdetr-seg","dataset":"stacks-v3","model":"flare-seg","vram_mib":4096,"max_minutes":120,"params":{"epochs":40,"batch":4}}`.
+   Add `"base_model":"flare-seg","base_version":0` to fine-tune from your
+   latest version. Follow with `train_status {"id":"j-…"}` and `train_logs`;
+   `train_cancel` stops it.
+4. On success the job becomes the next version of the model: `model_list`
+   shows classes and validation mAP (box and mask).
+5. `deploy_create {"model":"flare-seg","version":0,"vram_mib":2048,"ttl_minutes":60}`
+   starts a test endpoint that stops by itself after the TTL. When
+   `deploy_list` shows `"ready": true`:
+
+   ```sh
+   curl -H "Authorization: Bearer gpu_…" --data-binary @frame.jpg \
+     "https://gpu.joinanny.com/d/d-…/predict?threshold=0.4"
+   ```
+
+   The answer lists detections with class, score, box and mask polygons. Each
+   answered image counts against `images`. Only the deploy's owner (and the
+   admin) may call it; anyone else gets 404. `deploy_stop` ends it early.
+
+## Netra
+
+Netra is one user, `netra`, like any teammate: the admin runs
+`gpunode user add netra` and `gpunode quota set … netra`, and Netra keeps the
+`gpu_` token as a secret. Netra speaks MCP over HTTPS: `POST
+https://gpu.joinanny.com/mcp` with `Authorization: Bearer gpu_…` and JSON-RPC
+`tools/call`, for example
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"train_submit",
+ "arguments":{"recipe":"rfdetr-seg","dataset":"edge-2027-01","model":"flare-seg",
+  "base_model":"flare-seg","vram_mib":4096,"max_minutes":180,"params":{"epochs":30}}}}
+```
+
+The retraining loop is: export reviewed edge detections as a COCO zip →
+`dataset_upload` → `train_submit` with `base_model` → poll `train_status` →
+compare `model_list` metrics with the version in service → `deploy_create` to
+test → call `/d/<id>/predict`. Netra's quota and VRAM come from its own quota
+like anyone's. There is no Netra code in gpunode.
+
+## Workspace layout
+
+`~/.local/state/gpunode/`: `tokens.json` (users, quotas), `state.json` (jobs,
+deploys, models, datasets, usage; written only by `serve`), `work/<user id>/`
+with `datasets/<name>/`, `uploads/`, `jobs/<id>/{log.txt,out/}` (`out/model.pth`,
+`result.json`, `metrics.csv`) and `deploys/<id>/log.txt`, and `sock/<deploy
+id>/serve.sock`. When `serve` restarts, tasks that were running are marked
+`lost` (charged up to the last state write) and their containers removed;
+stopping `serve` stops running tasks (`interrupted`).
 
 ## Connect (teammate)
 
@@ -63,6 +170,29 @@ claude mcp add --transport http gpu https://gpu.joinanny.com/mcp \
   browsers, so this blocks DNS rebinding.
 - The request body is capped at 1 MB. The server has read, write and idle
   timeouts.
-- `nvidia-smi` runs with fixed arguments and no shell.
+- `nvidia-smi` and `podman` run with fixed arguments and no shell. A user
+  picks a recipe and typed, range-checked parameters; each becomes one argv
+  element. Tool arguments with unknown fields are refused.
+- Containers: rootless podman, `--network=none`, `--cap-drop=all`,
+  `--security-opt=no-new-privileges`, `--pids-limit=2048`, memory (no swap)
+  and CPU limits, GPU through CDI. Mounts: the user's dataset (read-only), the
+  job's `out/` (read-write), a base checkpoint or model directory (read-only)
+  and the deploy's socket directory. Nothing else from the host, no other
+  user's files, no gpunode state. The root filesystem is not read-only because
+  the nvidia CDI hook must write the ld cache; the container is removed when
+  it ends. Users never upload weights, so no user-supplied pickle is loaded.
+- Dataset zips are unpacked through `os.Root` into a fresh directory; entries
+  with `..`, absolute paths, backslashes, symlinks or other non-regular files
+  are refused, and the file count (200k) and unpacked bytes (8 GB) are capped,
+  counting what is really inflated. One zip may be up to 4 GB and a user's
+  datasets up to 40 GB together.
+- Deploys listen on a unix socket, not a port. The `/d/<id>/predict` route
+  needs the owner's or the admin's token (same lockout as `/mcp`), forwards only
+  the body (20 MB at most) and a checked threshold, and caps the answer at 32 MB.
+- Job logs are capped at 20 MB each.
 - Known gap: if the CLI and the server write `tokens.json` at the same instant,
   one write can overwrite the other, because there is no file lock yet.
+- Known gap: the image quota is checked before a prediction and charged after,
+  so parallel requests can pass it by a few images.
+- Known gap: the VRAM cap inside a container is cooperative; a job that ignores
+  the fraction is stopped by the watchdog, not prevented.

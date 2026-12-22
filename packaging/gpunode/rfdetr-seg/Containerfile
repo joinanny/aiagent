@@ -1,0 +1,15 @@
+# gpunode recipe image: RF-DETR-Seg (Apache-2.0) train + serve.
+# Build on the GPU box (needs the network once; jobs then run with --network=none):
+#   podman build -t localhost/gpunode/rfdetr-seg:1 packaging/gpunode/rfdetr-seg
+# torch 2.7.1 cu128 runs on sm_120 (RTX 50xx).
+FROM docker.io/pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime
+
+RUN pip install --no-cache-dir "rfdetr[train]==1.13.2" "supervision==0.34.0"
+
+COPY sitecustomize.py train.py serve.py /opt/gpunode/
+# Bake the public COCO pretrain weights in, so jobs need no network.
+RUN mkdir -p /opt/weights && cd /opt/weights && python -c "from rfdetr import RFDETRSegNano, RFDETRSegSmall; RFDETRSegNano(pretrain_weights='/opt/weights/rf-detr-seg-nano.pt'); RFDETRSegSmall(pretrain_weights='/opt/weights/rf-detr-seg-small.pt')" && ls -l /opt/weights && chmod -R a+rX /opt/weights /opt/gpunode
+
+ENV PYTHONPATH=/opt/gpunode HOME=/tmp MPLCONFIGDIR=/tmp YOLO_CONFIG_DIR=/tmp PYTHONUNBUFFERED=1
+WORKDIR /tmp
+ENTRYPOINT ["python", "/opt/gpunode/train.py"]

@@ -124,3 +124,38 @@ func TestStoreRejectsBadNames(t *testing.T) {
 		t.Error("duplicate active name accepted")
 	}
 }
+
+func TestQuotaIsSetByAdminAndSharedThroughTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tokens.json")
+	a, _ := OpenStore(path)
+	_, u, err := a.AddUser("netra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q, ok := a.Quota(u.ID); !ok || q != (Quota{}) {
+		t.Fatalf("new user quota %+v %v, want zero (no training until the admin sets one)", q, ok)
+	}
+	gm, vr := 600, 6000
+	if _, err := a.SetQuota("netra", QuotaChange{GPUMinutes: &gm, VRAMMiB: &vr}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := OpenStore(path) // the CLI and the server are separate processes
+	q, ok := b.Quota(u.ID)
+	if !ok || q.GPUMinutes != 600 || q.VRAMMiB != 6000 || q.Images != 0 {
+		t.Fatalf("quota %+v", q)
+	}
+	paused := true
+	if _, err := b.SetQuota(u.ID, QuotaChange{Paused: &paused}); err != nil { // by id too
+		t.Fatal(err)
+	}
+	if q, _ := a.Quota(u.ID); !q.Paused || q.GPUMinutes != 600 {
+		t.Fatalf("after pause %+v", q)
+	}
+	neg := -5
+	if _, err := a.SetQuota(u.ID, QuotaChange{Images: &neg}); err == nil {
+		t.Error("negative quota accepted")
+	}
+	if _, err := a.SetQuota("nobody", QuotaChange{GPUMinutes: &gm}); err == nil {
+		t.Error("unknown user accepted")
+	}
+}

@@ -5,7 +5,9 @@ import (
 	"net/http"
 )
 
-const instructions = "gpunode shares one GPU box. node_status shows the card; my_usage shows who you are and your licence. Training and deploy tools arrive in later versions."
+const instructions = "gpunode shares one GPU box. node_status shows the card and the VRAM queue; my_usage shows your quota and spend. " +
+	"To train: dataset_upload a COCO zip in base64 chunks, train_submit with a recipe from recipe_list, follow train_status and train_logs. " +
+	"A succeeded job becomes a model version (model_list). deploy_create starts a test endpoint: POST image bytes to https://<this host>/d/<id>/predict with your token."
 
 type tool struct {
 	Name        string         `json:"name"`
@@ -27,25 +29,39 @@ func strProp(desc string) map[string]any {
 	return map[string]any{"type": "string", "description": desc}
 }
 
-var tools = []tool{
+var tools = append(coreTools, trainTools...)
+
+var coreTools = []tool{
 	{
 		Name:        "node_status",
-		Description: "The GPU's name, driver, total and used memory (MiB), load and temperature. Under WSL only the whole card's memory is known.",
+		Description: "The GPU's name, driver, total and used memory (MiB), load and temperature, and the scheduler's VRAM budget, reservations and queue. Under WSL only the whole card's memory is known.",
 		InputSchema: object(map[string]any{}),
 		run: func(s *Server, r *http.Request, _ Identity, _ json.RawMessage) map[string]any {
 			st, err := s.gpu.Status(r.Context())
 			if err != nil {
 				return toolError("cannot read the GPU: " + err.Error())
 			}
-			return toolJSON(map[string]any{"gpu": st})
+			out := map[string]any{"gpu": st}
+			if s.mgr != nil {
+				out["scheduler"] = s.mgr.SchedStatus()
+			}
+			return toolJSON(out)
 		},
 	},
 	{
 		Name:        "my_usage",
-		Description: "Who this token belongs to, its role, and its licence caps and usage (no licence until one is activated).",
+		Description: "Who this token belongs to, its role, the quota the admin set (GPU minutes, VRAM MiB, images) and what is used.",
 		InputSchema: object(map[string]any{}),
-		run: func(_ *Server, _ *http.Request, id Identity, _ json.RawMessage) map[string]any {
-			return toolJSON(map[string]any{"name": id.Name, "role": id.Role, "licence": nil})
+		run: func(s *Server, _ *http.Request, id Identity, _ json.RawMessage) map[string]any {
+			out := map[string]any{"name": id.Name, "role": id.Role}
+			if id.Role == RoleUser {
+				q, _ := s.store.Quota(id.UserID)
+				out["quota"] = q
+				if s.mgr != nil {
+					out["usage"] = s.mgr.Usage(id.UserID)
+				}
+			}
+			return toolJSON(out)
 		},
 	},
 	{
@@ -69,7 +85,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "user_list",
-		Description: "Admin: every user with id, name, created and revoked times (never a token).",
+		Description: "Admin: every user with id, name, quota, created and revoked times (never a token).",
 		InputSchema: object(map[string]any{}),
 		adminOnly:   true,
 		run: func(s *Server, _ *http.Request, _ Identity, _ json.RawMessage) map[string]any {
