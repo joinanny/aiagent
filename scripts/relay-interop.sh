@@ -76,7 +76,10 @@ TOKEN=$("$WORK/aiagent" enable --state-dir "$WORK/state" 2>&1 | grep -Eo '[A-Za-
 pids+=($!)
 for _ in $(seq 1 30); do curl -s -o /dev/null "http://127.0.0.1:$SPORT/" && break; sleep 1; done
 curl -s -o /dev/null "http://127.0.0.1:$SPORT/" || { tail -20 "$WORK/serve.log"; die "aiagent serve did not start"; }
-# the relay client dials out after start, and the Worker needs its allow list
+# the host uses the relay only once its admin turns it on (off by default)
+curl -sf -o /dev/null -X POST -H "X-Aiagent-Token: $TOKEN" -H 'Content-Type: application/json' -d '{"enabled":true}' \
+  "http://127.0.0.1:$SPORT/aiagent/api/relay/enable" || die "the relay could not be turned on"
+# the relay client dials out after that, and the Worker needs its allow list
 sleep 3
 echo "aiagent serve --relay-noise up on 127.0.0.1:$SPORT"
 
