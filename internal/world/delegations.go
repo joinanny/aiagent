@@ -48,7 +48,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/hotkhwan/aiagent/internal/audit"
+	"github.com/joinanny/aiagent/internal/audit"
 )
 
 // Headers an `aiagent mcp` process sends. The key is never logged.

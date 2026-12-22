@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 // staleConn drops the allow and deny control messages once frozen: a relay that never hears about revocations,

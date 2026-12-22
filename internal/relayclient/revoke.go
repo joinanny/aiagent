@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 // RelayRevocations is the persisted list of revoked devices the relay has not yet confirmed removing.

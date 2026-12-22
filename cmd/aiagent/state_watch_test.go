@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // R7-L1: the CLI (another process, another Store) rotates the token; the running service's watcher must call

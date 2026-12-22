@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 // ---- R3-1: per-connection generation on the wire ----

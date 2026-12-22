@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 type httpHeader = http.Header

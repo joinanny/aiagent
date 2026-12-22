@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hotkhwan/aiagent/internal/sandbox"
+	"github.com/joinanny/aiagent/internal/sandbox"
 )
 
 func TestClaudeArgsKeepThePromptOutOfArgvAndPinTheTools(t *testing.T) {

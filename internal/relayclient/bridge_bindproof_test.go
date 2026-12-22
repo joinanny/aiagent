@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // The bind proof route is host-only, direct HTTP only (docs/BIND_PROOF_HOST.md): the relay allowlist has no

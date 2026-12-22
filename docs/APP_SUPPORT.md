@@ -26,6 +26,6 @@ The app controls an aiagent server you run on your own computer.
 
 ## Contact
 
-Open an issue: <https://github.com/hotkhwan/aiagent/issues>.
+Open an issue: <https://github.com/joinanny/aiagent/issues>.
 
 Privacy: [APP_PRIVACY.md](APP_PRIVACY.md).

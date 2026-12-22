@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 // unavailable ends a test that cannot get a Worker: a skip on developer

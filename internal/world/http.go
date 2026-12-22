@@ -61,7 +61,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/hotkhwan/aiagent/internal/apijob"
+	"github.com/joinanny/aiagent/internal/apijob"
 	"html"
 	"io"
 	"io/fs"
@@ -77,11 +77,11 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/audit"
-	"github.com/hotkhwan/aiagent/internal/orchestrator"
-	"github.com/hotkhwan/aiagent/internal/planner"
-	"github.com/hotkhwan/aiagent/internal/taskstore"
-	"github.com/hotkhwan/aiagent/web"
+	"github.com/joinanny/aiagent/internal/audit"
+	"github.com/joinanny/aiagent/internal/orchestrator"
+	"github.com/joinanny/aiagent/internal/planner"
+	"github.com/joinanny/aiagent/internal/taskstore"
+	"github.com/joinanny/aiagent/web"
 )
 
 // TokenHeader carries the AI Agent World access token.

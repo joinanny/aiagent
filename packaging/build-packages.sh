@@ -75,7 +75,7 @@ section: utils
 priority: optional
 maintainer: "$maintainer"
 vendor: hotkhwan
-homepage: https://github.com/hotkhwan/aiagent
+homepage: https://github.com/joinanny/aiagent
 license: Apache-2.0
 description: |
   monitor Claude Code, Codex and Antigravity sessions in tmux

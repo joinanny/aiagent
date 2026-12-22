@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hotkhwan/aiagent/internal/orchestrator"
-	"github.com/hotkhwan/aiagent/internal/taskstore"
+	"github.com/joinanny/aiagent/internal/orchestrator"
+	"github.com/joinanny/aiagent/internal/taskstore"
 )
 
 func initHeadlessRepo(t *testing.T) (dir, base string) {

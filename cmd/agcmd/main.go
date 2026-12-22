@@ -39,7 +39,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 const usage = `agcmd — talk to the agent CLIs running in tmux

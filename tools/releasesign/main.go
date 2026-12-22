@@ -24,8 +24,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/hotkhwan/aiagent/internal/release"
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/release"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 func main() {

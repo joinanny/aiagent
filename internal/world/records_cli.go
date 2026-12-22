@@ -17,7 +17,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/hotkhwan/aiagent/internal/audit"
+	"github.com/joinanny/aiagent/internal/audit"
 )
 
 const recordsUsage = `usage: aiagent records [--state-dir DIR] COMMAND

@@ -82,4 +82,4 @@ The app is a developer tool, not directed at children.
 ## Contact
 
 Questions or requests: open an issue at
-<https://github.com/hotkhwan/aiagent/issues>.
+<https://github.com/joinanny/aiagent/issues>.

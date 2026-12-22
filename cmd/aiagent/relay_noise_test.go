@@ -12,8 +12,8 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/relayclient"
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/relayclient"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 func TestRelayNoiseIsOffUnlessAskedFor(t *testing.T) {

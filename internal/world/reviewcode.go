@@ -13,8 +13,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hotkhwan/aiagent/internal/orchestrator"
-	"github.com/hotkhwan/aiagent/internal/planner"
+	"github.com/joinanny/aiagent/internal/orchestrator"
+	"github.com/joinanny/aiagent/internal/planner"
 )
 
 // ReviewCode is the commit a review page describes.

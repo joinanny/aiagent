@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/audit"
+	"github.com/joinanny/aiagent/internal/audit"
 )
 
 // The admin session started this one with AIAGENT_PARENT_SESSION=<short id>

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // A dispatch that the agent accepted leaves one line in the dispatch log the

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
-	"github.com/hotkhwan/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaymux"
 )
 
 // devConn is one relayed connection of a test device to a NoiseHandler, driven as the relay client would.

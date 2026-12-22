@@ -40,7 +40,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/release"
+	"github.com/joinanny/aiagent/internal/release"
 )
 
 const (
@@ -112,7 +112,7 @@ func (s *Service) releaseInfo(ctx context.Context, fresh bool) (ReleaseInfo, rel
 		} else {
 			r.info.Latest = rel.Tag
 			r.info.Notes = truncateRunes(rel.Notes, releaseNotesMax)
-			if strings.HasPrefix(rel.URL, "https://github.com/hotkhwan/aiagent/releases/") {
+			if strings.HasPrefix(rel.URL, "https://github.com/joinanny/aiagent/releases/") {
 				r.info.URL = rel.URL
 			}
 			r.info.Newer = release.Newer(rel.Tag, Version)

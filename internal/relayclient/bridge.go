@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
-	"github.com/hotkhwan/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaymux"
 )
 
 // Request is what the bridge hands to the app: a fixed route and at most the token and Accept headers.

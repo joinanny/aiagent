@@ -30,7 +30,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/apijob"
+	"github.com/joinanny/aiagent/internal/apijob"
 )
 
 var apiJobIDRE = regexp.MustCompile(`^[0-9a-f]{16}$`)

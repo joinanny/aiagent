@@ -9,7 +9,7 @@
 ; case set --homes and accept that a bug then reads every watched home.
 [Unit]
 Description=AI Agent World (%i)
-Documentation=https://github.com/hotkhwan/aiagent
+Documentation=https://github.com/joinanny/aiagent
 After=network.target aiagent-tmux@%i.service
 Wants=aiagent-tmux@%i.service
 

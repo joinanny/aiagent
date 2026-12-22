@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaymux"
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // Second review, item 8: the app counts wrong tokens per client address. Every request through FiberApp

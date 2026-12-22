@@ -29,11 +29,11 @@ type Client struct {
 	UserAgent    string
 }
 
-// Default is the client for github.com/hotkhwan/aiagent.
+// Default is the client for github.com/joinanny/aiagent.
 func Default(version string) *Client {
 	return &Client{
-		API:          "https://api.github.com/repos/hotkhwan/aiagent/releases/latest",
-		DownloadBase: "https://github.com/hotkhwan/aiagent/releases/download",
+		API:          "https://api.github.com/repos/joinanny/aiagent/releases/latest",
+		DownloadBase: "https://github.com/joinanny/aiagent/releases/download",
 		// github.com answers a download with a redirect to its asset storage
 		Hosts:     []string{"api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"},
 		UserAgent: "aiagent/" + version,

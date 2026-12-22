@@ -17,7 +17,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // TestRelayTestClientInBrowser is slice W2 end to end: headless Chrome loads the real page from the real world

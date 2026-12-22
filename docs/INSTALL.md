@@ -11,7 +11,7 @@ systemd). It installs what is missing, builds aiagent, sets up rooms, starts
 the services and prints the admin token **once**:
 
 ```sh
-git clone https://github.com/hotkhwan/aiagent.git
+git clone https://github.com/joinanny/aiagent.git
 cd aiagent
 sudo ./packaging/setup.sh                 # run it in your own terminal
 ```
@@ -52,7 +52,7 @@ background sessions that were running, and the rooms.
 
 ## Download and verify a release
 
-Everything below is on <https://github.com/hotkhwan/aiagent/releases/latest>
+Everything below is on <https://github.com/joinanny/aiagent/releases/latest>
 (`<ver>` is the release number without the `v`). Each release holds:
 
 | File | What it is |

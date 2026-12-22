@@ -18,7 +18,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // TestRelayEventsInBrowser is slice W3 end to end: headless Chrome, the real page and world app, the real local

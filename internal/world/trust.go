@@ -34,7 +34,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/hotkhwan/aiagent/internal/audit"
+	"github.com/joinanny/aiagent/internal/audit"
 )
 
 // TrustedRootsEnv overrides the configured roots when set and non-empty;

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaymux"
+	"github.com/joinanny/aiagent/internal/relaymux"
 )
 
 // sseUp is one upstream event stream handed out by sseApp: the test writes what the service would write.

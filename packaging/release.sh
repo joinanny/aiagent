@@ -163,14 +163,14 @@ for f in "$dist"/aiagent_*.tar.gz "$dist"/aiagent_*.deb "$dist"/aiagent_*.rpm "$
 	[ -e "$f" ] && assets="$assets $f"
 done
 # shellcheck disable=SC2086
-gh release create "$tag" --repo hotkhwan/aiagent --title "aiagent $ver" --notes-file "$notes" $assets
+gh release create "$tag" --repo joinanny/aiagent --title "aiagent $ver" --notes-file "$notes" $assets
 echo "released $tag"
 
 keep="${AIAGENT_KEEP_RELEASES:-5}"
-old_tags=$(gh release list --repo hotkhwan/aiagent --limit 100 --json tagName --jq '.[].tagName' | awk -v k="$keep" 'NR > k')
+old_tags=$(gh release list --repo joinanny/aiagent --limit 100 --json tagName --jq '.[].tagName' | awk -v k="$keep" 'NR > k')
 if [ -n "$old_tags" ]; then
 	for old in $old_tags; do
-		gh release delete "$old" --repo hotkhwan/aiagent --yes
+		gh release delete "$old" --repo joinanny/aiagent --yes
 		echo "pruned old release $old (kept newest $keep; git tag & CHANGELOG.md preserved)"
 	done
 fi

@@ -33,7 +33,7 @@
 บน Linux server เปล่า (Ubuntu หรือ Fedora ที่มี systemd) ใช้คำสั่งเดียว รันใน terminal ของคุณเอง:
 
 ```
-git clone https://github.com/hotkhwan/aiagent.git
+git clone https://github.com/joinanny/aiagent.git
 cd aiagent
 sudo ./packaging/setup.sh --site ชื่อไซต์
 ```

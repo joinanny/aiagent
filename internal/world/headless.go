@@ -13,10 +13,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hotkhwan/aiagent/internal/orchestrator"
-	"github.com/hotkhwan/aiagent/internal/sandbox"
-	"github.com/hotkhwan/aiagent/internal/taskstore"
-	"github.com/hotkhwan/aiagent/internal/worker"
+	"github.com/joinanny/aiagent/internal/orchestrator"
+	"github.com/joinanny/aiagent/internal/sandbox"
+	"github.com/joinanny/aiagent/internal/taskstore"
+	"github.com/joinanny/aiagent/internal/worker"
 )
 
 // Headless implements orchestrator.Headless over the worker package. Outcomes

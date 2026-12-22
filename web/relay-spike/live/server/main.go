@@ -24,8 +24,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hotkhwan/aiagent/internal/relayclient"
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relayclient"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 type devices []string

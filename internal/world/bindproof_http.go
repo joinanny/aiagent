@@ -22,8 +22,8 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/hotkhwan/aiagent/internal/audit"
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/audit"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 // ViaRelayHeader is set by the relay bridge (relayclient) on every in-process request it makes. Clients cannot

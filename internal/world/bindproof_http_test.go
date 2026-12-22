@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 // The shared known answer (relaycrypto/bindproof_test.go, aiagentMobile relay/docs/BIND_PROOF.md):

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // gitlabMR reads one merge request's state with a GitLab token from the vault

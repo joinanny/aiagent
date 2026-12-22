@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/hotkhwan/aiagent/internal/relayclient"
-	"github.com/hotkhwan/aiagent/internal/relaycrypto"
+	"github.com/joinanny/aiagent/internal/relayclient"
+	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
 // Review round (W2 finding M1, Low): an operator-supplied --relay-url must not be able to put a wildcard, a

@@ -19,7 +19,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/world"
+	"github.com/joinanny/aiagent/internal/world"
 )
 
 // The rooms osuser.sh makes: in this group, with a uid in this range.

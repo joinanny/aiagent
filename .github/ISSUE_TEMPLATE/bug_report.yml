@@ -7,7 +7,7 @@ body:
       value: |
         **Never paste a token, a pairing QR code, credentials, cookies or an unredacted log.**
         This service can type into your agents; anything that lets someone in is a secret.
-        Security problems go to a [private advisory](https://github.com/hotkhwan/aiagent/security/advisories/new), not here.
+        Security problems go to a [private advisory](https://github.com/joinanny/aiagent/security/advisories/new), not here.
   - type: input
     id: version
     attributes:
