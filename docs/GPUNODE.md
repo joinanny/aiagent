@@ -49,12 +49,14 @@ Build the recipe image once on the box (it needs the network once; jobs then
 run with `--network=none`):
 
 ```sh
-podman build -t localhost/gpunode/rfdetr-seg:2 packaging/gpunode/rfdetr-seg
+podman build -t localhost/gpunode/rfdetr-seg:3 packaging/gpunode/rfdetr-seg
 ```
 
 The tag is the recipe version. Keep the old tags on the box: a model is served
 by the image that trained it, so models from recipe version 1 need
-`localhost/gpunode/rfdetr-seg:1` (built from this directory as of `cf17292`).
+`localhost/gpunode/rfdetr-seg:1` (built from this directory as of `cf17292`)
+and those from version 2 need `:2` (as of `e1286ba`). Never rebuild a tag that
+is in use; a change to `train.py` or `serve.py` is a new version.
 
 `serve` flags worth knowing: `--reserve-mib 3072` (VRAM kept for Kokoro, the
 flare node and Windows; the rest is the scheduler's budget), `--disk-path
@@ -142,8 +144,8 @@ handled exactly as before.
 
 Uploads and `dataset_register` check both; `dataset_list` shows
 `noMaskAnnotations` and `notExhaustiveImages`. Recipe version 1 does not know
-the fields, so `train_submit` refuses such a dataset for it. Version 2
-(`partial_labels.py` in the image) subclasses rfdetr's criterion and matcher:
+the fields, so `train_submit` refuses such a dataset for it. Since version 2
+`partial_labels.py` in the image subclasses rfdetr's criterion and matcher:
 
 - `no_mask`: box and class losses as usual, no mask loss, and no mask cost in
   the matching.
@@ -152,16 +154,43 @@ the fields, so `train_submit` refuses such a dataset for it. Version 2
   still train, and so do the other classes of the same query.
 - Validation mAP: both become ignore regions (COCO `iscrowd`), so detections
   on them count neither as right nor as wrong. For `no_mask` objects this holds
-  for the box mAP too, because rfdetr has one flag for box and mask. rfdetr's
+  for the box mAP too, because rfdetr has one flag for box and mask: a
+  `no_mask` object trains the box and the class, but the validation numbers
+  (all classes and per class) say nothing about it. rfdetr's
   F1, precision and recall log lines ignore a region only at IoU 0.5 or more
   and still count such detections as wrong; gpunode does not use them.
 
-Tests of the losses (CPU, in the image):
+Tests of the losses and of the checkpoint choice (CPU, in the image):
 
 ```sh
 podman run --rm --network=none -v "$PWD/packaging/gpunode/rfdetr-seg:/src:ro" -w /src \
-  --entrypoint python localhost/gpunode/rfdetr-seg:2 -m unittest -v test_partial_labels
+  --entrypoint python localhost/gpunode/rfdetr-seg:3 -m unittest -v test_partial_labels test_class_ap
 ```
+
+### Which epoch becomes the model
+
+After every epoch rfdetr validates the EMA weights. The epoch with the best
+validation **mask** mAP (IoU 0.50:0.95) becomes `model.pth`, and training stops
+early when that number has not risen by 0.001 for `patience` epochs. By default it is
+the mean over all classes of the dataset.
+
+`"params":{"select_classes":["flame","smoke"]}` (recipe version 3) uses the
+mean mask AP of the named classes instead, for the choice and for early
+stopping. Use it when one easy class would otherwise decide: `flare_stack`
+keeps improving long after `flame` and `smoke` have peaked. All classes train
+as before; only the choice of the epoch changes.
+
+- `train_submit` refuses a name that is not a class of the dataset (case
+  matters), a name given twice, and the parameter with recipe version 1 or 2.
+- The job fails at once when a named class has no mask in `valid/` (only
+  `no_mask` or crowd annotations, or none): it would have no AP to pick by.
+
+`model_list` (and `train_status` for the job) shows `classAP`:
+`{"flame":{"box":0.31,"mask":0.24},…}`, with `bestEpoch` (from 0) and
+`selectClasses` on the model. A value is absent when `valid/` has nothing to
+measure it on. Since version 3 `metrics` and `classAP` are those of the saved
+epoch; versions 1 and 2 report the last epoch, which may be another one. The
+`…_gated` metrics are the means over the selected classes.
 
 ## Add a teammate
 
@@ -206,9 +235,10 @@ stops the most recently started task when the card has less than 256 MiB free.
 
 1. `recipe_list`: the fixed recipes and their versions. Today: `rfdetr-seg`,
    RF-DETR-Seg (Apache-2.0) instance segmentation, sizes `nano`/`small`,
-   versions 1 and 2 (adds partial labels). `train_submit` takes the latest
-   unless `recipe_version` says otherwise; a deploy uses the version that
-   trained the model, and `base_model` may come from either.
+   versions 1, 2 (adds partial labels) and 3 (adds `select_classes` and AP per
+   class). `train_submit` takes the latest unless `recipe_version` says
+   otherwise; a deploy uses the version that trained the model, and
+   `base_model` may come from any of them.
 2. `dataset_upload`: a zip in COCO layout (`train/` and `valid/`, each with
    `_annotations.coco.json` with polygon `segmentation`; `test/` optional; one
    top folder around them is fine). Send base64 chunks of at most 700 KB:
@@ -222,7 +252,7 @@ stops the most recently started task when the card has less than 256 MiB free.
    latest version. Follow with `train_status {"id":"j-…"}` and `train_logs`;
    `train_cancel` stops it.
 4. On success the job becomes the next version of the model: `model_list`
-   shows classes and validation mAP (box and mask).
+   shows classes, validation mAP (box and mask) and AP per class.
 5. `deploy_create {"model":"flare-seg","version":0,"vram_mib":2048,"ttl_minutes":60}`
    starts a test endpoint that stops by itself after the TTL. When
    `deploy_list` shows `"ready": true`:
@@ -252,7 +282,7 @@ https://gpu.joinanny.com/mcp` with `Authorization: Bearer gpu_…` and JSON-RPC
 
 The retraining loop is: export reviewed edge detections as a COCO zip →
 `dataset_upload` → `train_submit` with `base_model` → poll `train_status` →
-compare `model_list` metrics with the version in service → `deploy_create` to
+compare `model_list` metrics and `classAP` with the version in service → `deploy_create` to
 test → call `/d/<id>/predict`. Netra's quota and VRAM come from its own quota
 like anyone's. There is no Netra code in gpunode.
 
@@ -287,7 +317,9 @@ claude mcp add --transport http gpu https://gpu.joinanny.com/mcp \
   timeouts.
 - `nvidia-smi` and `podman` run with fixed arguments and no shell. A user
   picks a recipe and typed, range-checked parameters; each becomes one argv
-  element. Tool arguments with unknown fields are refused.
+  element. `select_classes` must be class names of the dataset and are passed
+  as `--select-class=<name>`, so a name that starts with `-` is still a value.
+  Tool arguments with unknown fields are refused.
 - Containers: rootless podman, `--network=none`, `--cap-drop=all`,
   `--security-opt=no-new-privileges`, `--pids-limit=2048`, memory (no swap)
   and CPU limits, GPU through CDI. Mounts: the user's dataset (read-only), the

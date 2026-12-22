@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +26,7 @@ type fakeRunner struct {
 	release map[string]chan struct{}
 	fail    error
 	removed []string
+	result  string // result.json of a train container; "" = a version 1/2 one
 }
 
 func newFakeRunner() *fakeRunner { return &fakeRunner{release: map[string]chan struct{}{}} }
@@ -61,7 +63,11 @@ func (f *fakeRunner) Run(ctx context.Context, s RunSpec, log io.Writer) error {
 	}
 	out, _ := mountOf(s, "/out")
 	os.WriteFile(filepath.Join(out.Host, "model.pth"), []byte("weights"), 0o600)
-	os.WriteFile(filepath.Join(out.Host, "result.json"), []byte(`{"recipe":"rfdetr-seg","size":"nano","classes":["flare_stack","smoke"],"metrics":{"val/segm_mAP_50_95":0.41}}`), 0o600)
+	result := f.result
+	if result == "" {
+		result = `{"recipe":"rfdetr-seg","size":"nano","classes":["flare_stack","smoke"],"metrics":{"val/segm_mAP_50_95":0.41}}`
+	}
+	os.WriteFile(filepath.Join(out.Host, "result.json"), []byte(result), 0o600)
 	io.WriteString(log, "epoch 1 done\n")
 	return nil
 }
@@ -270,7 +276,7 @@ func TestTrainJobRunsInAHardenedContainerAndRegistersAModel(t *testing.T) {
 		t.Fatalf("job %+v", done)
 	}
 	s := r.run.spec(0)
-	if s.Image != "localhost/gpunode/rfdetr-seg:2" || !s.GPU || s.Entrypoint != "python" || s.MemoryMiB != 8192 || s.CPUs != 4 {
+	if s.Image != "localhost/gpunode/rfdetr-seg:3" || !s.GPU || s.Entrypoint != "python" || s.MemoryMiB != 8192 || s.CPUs != 4 {
 		t.Errorf("spec %+v", s)
 	}
 	if m, ok := mountOf(s, "/data"); !ok || m.RW || !strings.HasSuffix(m.Host, filepath.Join(r.netra.UserID, "datasets", "stacks-v1")) {
@@ -615,11 +621,11 @@ func TestTrainPicksTheRecipeVersionAndDeploysServeWithIt(t *testing.T) {
 	run := newFakeRunner()
 	r := newMRig(t, testConfig(t), run)
 	r.upload(r.lew, "d")
-	const v1, v2 = "localhost/gpunode/rfdetr-seg:1", "localhost/gpunode/rfdetr-seg:2"
+	const v1, v2, v3 = "localhost/gpunode/rfdetr-seg:1", "localhost/gpunode/rfdetr-seg:2", "localhost/gpunode/rfdetr-seg:3"
 	for i, c := range []struct {
 		ask, want int
 		image     string
-	}{{0, 2, v2}, {1, 1, v1}, {2, 2, v2}} {
+	}{{0, 3, v3}, {1, 1, v1}, {2, 2, v2}} {
 		j, err := r.m.SubmitTrain(r.lew, TrainRequest{Recipe: "rfdetr-seg", RecipeVersion: c.ask, Dataset: "d", Model: "m"})
 		if err != nil {
 			t.Fatalf("recipe_version %d: %v", c.ask, err)
@@ -631,15 +637,17 @@ func TestTrainPicksTheRecipeVersionAndDeploysServeWithIt(t *testing.T) {
 			t.Errorf("recipe_version %d trained with %s, want %s", c.ask, got, c.image)
 		}
 	}
-	d, err := r.m.CreateDeploy(r.lew, DeployRequest{Model: "m", Version: 2})
-	if err != nil {
-		t.Fatal(err)
+	for i, image := range []string{v3, v1, v2} { // model versions 1, 2, 3
+		d, err := r.m.CreateDeploy(r.lew, DeployRequest{Model: "m", Version: i + 1, VRAMMiB: 1024})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.waitReady(r.lew, d.ID)
+		if got := run.spec(3 + i).Image; got != image {
+			t.Errorf("model version %d is served with %s, want %s, which trained it", i+1, got, image)
+		}
 	}
-	r.waitReady(r.lew, d.ID)
-	if got := run.spec(3).Image; got != v1 {
-		t.Errorf("the model trained with recipe version 1 is served with %s, want %s", got, v1)
-	}
-	for _, v := range []int{-1, 3} {
+	for _, v := range []int{-1, 4} {
 		if _, err := r.m.SubmitTrain(r.lew, TrainRequest{Recipe: "rfdetr-seg", RecipeVersion: v, Dataset: "d", Model: "m"}); err == nil {
 			t.Errorf("recipe_version %d accepted", v)
 		}
@@ -699,5 +707,59 @@ func TestPartialLabelsNeedRecipeVersion2(t *testing.T) {
 	}
 	if _, err := r.m.SubmitTrain(r.lew, TrainRequest{Recipe: "rfdetr-seg", Dataset: "part", Model: "m"}); err != nil {
 		t.Errorf("latest version on partial labels: %v", err)
+	}
+}
+
+func TestSelectClassesPickTheCheckpoint(t *testing.T) {
+	r := newMRig(t, testConfig(t), newFakeRunner())
+	r.upload(r.lew, "d") // classes flare_stack, smoke
+	r.run.result = `{"recipe":"rfdetr-seg","size":"nano","classes":["flare_stack","smoke"],"best_epoch":4,
+"metrics":{"val/ema_segm_mAP_50_95":0.3},"class_ap":{"flare_stack":{"box":0.6,"mask":0.5},"smoke":{"box":0.25}}}`
+	j, err := r.m.SubmitTrain(r.lew, TrainRequest{Recipe: "rfdetr-seg", Dataset: "d", Model: "m",
+		Params: TrainParams{SelectClasses: []string{"smoke"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := r.waitState(r.lew, j.ID, "succeeded", "failed")
+	if args := r.run.spec(0).Args; !slices.Contains(args, "--select-class=smoke") {
+		t.Errorf("argv %q does not carry the class", args)
+	}
+	if ap := done.ClassAP["flare_stack"]; ap.Box == nil || *ap.Box != 0.6 || ap.Mask == nil || *ap.Mask != 0.5 {
+		t.Errorf("job class AP %+v", done.ClassAP)
+	}
+	r.stop()
+	r.start() // the registry keeps them
+	md := r.m.Models(r.lew, "m")[0]
+	if md.BestEpoch == nil || *md.BestEpoch != 4 || !slices.Equal(md.SelectClasses, []string{"smoke"}) {
+		t.Errorf("model %+v", md)
+	}
+	if ap := md.ClassAP["smoke"]; ap.Box == nil || *ap.Box != 0.25 || ap.Mask != nil {
+		t.Errorf("smoke has no mask AP in valid, so it must be absent, not 0: %+v", ap)
+	}
+}
+
+func TestSelectClassesAreCheckedAtSubmit(t *testing.T) {
+	r := newMRig(t, testConfig(t), newFakeRunner())
+	r.upload(r.lew, "d") // classes flare_stack, smoke
+	for name, c := range map[string]struct {
+		version int
+		sel     []string
+		want    string
+	}{
+		"unknown class":   {0, []string{"smoke", "flame"}, `no class "flame"`},
+		"wrong case":      {0, []string{"Smoke"}, `no class "Smoke"`},
+		"looks like argv": {0, []string{"--out=/data"}, "no class"},
+		"empty name":      {0, []string{""}, "no class"},
+		"given twice":     {0, []string{"smoke", "smoke"}, "twice"},
+		"older recipe":    {2, []string{"smoke"}, "recipe_version 3"},
+	} {
+		_, err := r.m.SubmitTrain(r.lew, TrainRequest{Recipe: "rfdetr-seg", RecipeVersion: c.version, Dataset: "d", Model: "m",
+			Params: TrainParams{SelectClasses: c.sel}})
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: error %v, want %q", name, err, c.want)
+		}
+	}
+	if jobs := r.m.Tasks(r.lew, "train"); len(jobs) != 0 {
+		t.Errorf("refused jobs were queued: %+v", jobs)
 	}
 }
