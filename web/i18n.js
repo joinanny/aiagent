@@ -416,6 +416,7 @@ var EN = {
   '✅ ตกลง ปิดงาน': '✅ Accept and close',
   'คัดลอกข้อความ': 'Copy the message',
   'ส่งให้ agent': 'Send to the agent',
+  'ไม่อนุมัติแล้ว': 'Rejected',
   'ไม่มี session admin ที่ปักหมุดและทำงานอยู่': 'No pinned admin session is running',
   'มี session admin ที่ปักหมุดและทำงานอยู่มากกว่าหนึ่ง': 'More than one pinned admin session is running',
   'session admin ยังไม่ว่าง': 'The admin session is not free yet',

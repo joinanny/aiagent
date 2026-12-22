@@ -1927,7 +1927,7 @@ button.rtChip:hover { background: #1D2440 }
 .actionCard.done { border-left-color: var(--brand) }
 .actionCard.rejected, .actionCard.superseded { border-left-color: var(--muted); opacity: .75 }
 .actionCard .kv { grid-template-columns: 64px minmax(0, 1fr); gap: 3px 10px }
-.actionCard textarea { width: 100% }
+.actionCard textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px; border-radius: 8px; background: var(--sky2); border: 1px solid var(--line); color: inherit; font: inherit }
 .actionBtns { display: flex; flex-wrap: wrap; gap: 8px }
 .actionBtns button { min-height: 40px }
 .handOver { border: 1px solid var(--brand); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start }

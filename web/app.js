@@ -573,17 +573,18 @@ async function loadAdminActions () {
 function adminActionButtons (a, userRole) {
   if (userRole) return []
   if (a.status === 'pending') return ['approve', 'reject']
-  return a.status === 'approved' || a.status === 'failed' ? ['retry'] : []
+  // an approved one is sent by the service itself; only a failed one needs a person
+  return a.status === 'failed' ? ['retry'] : []
 }
 function adminActionCard (a) {
   const words = {
     pending: tr('รออนุมัติ MR'), approved: tr('อนุมัติแล้ว รอส่งให้ admin'), sent: tr('ส่งให้ session admin แล้ว'),
-    done: tr('เสร็จแล้ว'), failed: tr('ไม่สำเร็จ'), rejected: tr('ไม่อนุมัติ'), superseded: tr('ถูกแทนที่แล้ว')
+    done: tr('เสร็จแล้ว'), failed: tr('ไม่สำเร็จ'), rejected: tr('ไม่อนุมัติแล้ว'), superseded: tr('ถูกแทนที่แล้ว')
   }
   const buttons = adminActionButtons(a, isUser())
   let card = null
   const answer = (tail, body) => onceFor('action:' + a.id, async () => {
-    if (!await act('/admin-actions/' + a.id + tail, body, () => a.project + ' · ' + a.branch)) return
+    if (!await act('/admin-actions/' + a.id + tail, body, res => (words[res.action && res.action.status] || '') + ': ' + a.project + ' · ' + a.branch)) return
     await loadAdminActions()
     const now = (st.actions || []).find(x => x.id === a.id)
     if (now && card.isConnected) card.replaceWith(adminActionCard(now))
