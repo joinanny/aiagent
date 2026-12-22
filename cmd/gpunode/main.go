@@ -4,7 +4,8 @@
 //	gpunode user add <name>          make a gpu_ token (shown once)
 //	gpunode user list
 //	gpunode user revoke <id>
-//	gpunode serve [--addr 127.0.0.1:8790]
+//	gpunode quota set [--gpu-min N] [--vram-mib N] [--images N] <id|name>
+//	gpunode serve [--addr 127.0.0.1:8790] [--reserve-mib 3072] [--disk-path /mnt/c]
 //
 // serve listens on loopback only; the team reaches it through cloudflared.
 // See docs/GPUNODE.md.
@@ -37,7 +38,7 @@ func main() {
 	}
 }
 
-const usage = "usage: gpunode init | user add <name> | user list | user revoke <id> | serve [--addr 127.0.0.1:8790]"
+const usage = "usage: gpunode init | user add <name> | user list | user revoke <id> | quota set [--gpu-min N] [--vram-mib N] [--images N] <user> | serve [--addr 127.0.0.1:8790]"
 
 func defaultStateDir() string {
 	if d := os.Getenv("XDG_STATE_HOME"); d != "" {
@@ -64,17 +65,26 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New(usage)
 	}
 	cmd, rest := args[0], args[1:]
-	if cmd == "user" {
+	if cmd == "user" || cmd == "quota" {
 		if len(rest) == 0 {
 			return errors.New(usage)
 		}
-		cmd, rest = "user "+rest[0], rest[1:]
+		cmd, rest = cmd+" "+rest[0], rest[1:]
 	}
 	fs := flag.NewFlagSet("gpunode "+cmd, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	state := fs.String("state", defaultStateDir(), "state directory")
 	addr := fs.String("addr", "127.0.0.1:8790", "listen address (loopback only)")
 	smi := fs.String("nvidia-smi", defaultSMI(), "path to nvidia-smi")
+	gpuMin := fs.Int("gpu-min", -1, "quota: total GPU minutes")
+	vramMiB := fs.Int("vram-mib", -1, "quota: VRAM cap in MiB")
+	images := fs.Int("images", -1, "quota: prediction images")
+	podman := fs.String("podman", "podman", "path to podman")
+	reserve := fs.Int("reserve-mib", 3072, "VRAM kept for the box's own services")
+	diskPath := fs.String("disk-path", "/mnt/c", "refuse uploads when this disk has less than --disk-min-gb free")
+	diskMin := fs.Int("disk-min-gb", 50, "free space needed at --disk-path for uploads")
+	memMiB := fs.Int("container-mem-mib", 12288, "RAM per container")
+	cpus := fs.Int("container-cpus", 8, "CPUs per container")
 	if err := fs.Parse(rest); err != nil {
 		return err
 	}
@@ -101,13 +111,15 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		fmt.Fprintf(out, "user %s (%s) token (shown once):\n%s\n", u.Name, u.ID, tok)
 	case "user list":
 		tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "ID\tNAME\tCREATED\tREVOKED")
+		fmt.Fprintln(tw, "ID\tNAME\tCREATED\tREVOKED\tGPU-MIN\tVRAM-MIB\tIMAGES\tPAUSED")
 		for _, u := range st.Users() {
 			revoked := "-"
 			if !u.RevokedAt.IsZero() {
 				revoked = u.RevokedAt.Format(time.RFC3339)
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", u.ID, u.Name, u.CreatedAt.Format(time.RFC3339), revoked)
+			q := u.Quota
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t%d\t%v\n", u.ID, u.Name, u.CreatedAt.Format(time.RFC3339), revoked,
+				q.GPUMinutes, q.VRAMMiB, q.Images, q.Paused)
 		}
 		return tw.Flush()
 	case "user revoke":
@@ -115,21 +127,74 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return errors.New("usage: gpunode user revoke <id>")
 		}
 		return st.Revoke(fs.Arg(0))
+	case "quota set":
+		if fs.NArg() != 1 {
+			return errors.New("usage: gpunode quota set [--gpu-min N] [--vram-mib N] [--images N] <id|name>")
+		}
+		var c gpunode.QuotaChange
+		for _, f := range []struct {
+			v   *int
+			dst **int
+		}{{gpuMin, &c.GPUMinutes}, {vramMiB, &c.VRAMMiB}, {images, &c.Images}} {
+			if *f.v >= 0 {
+				*f.dst = f.v
+			}
+		}
+		u, err := st.SetQuota(fs.Arg(0), c)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "%s (%s): %d GPU minutes, %d MiB VRAM, %d images, paused %v\n",
+			u.Name, u.ID, u.Quota.GPUMinutes, u.Quota.VRAMMiB, u.Quota.Images, u.Quota.Paused)
 	case "serve":
-		return serve(ctx, *addr, gpunode.NewServer(st, gpunode.NvidiaSMI{Path: *smi}), out)
+		if err := checkLoopback(*addr); err != nil {
+			return err
+		}
+		gpu := gpunode.NvidiaSMI{Path: *smi}
+		cfg := gpunode.Config{
+			WorkDir:      filepath.Join(*state, "work"),
+			SockDir:      filepath.Join(*state, "sock"),
+			StatePath:    filepath.Join(*state, "state.json"),
+			ReserveMiB:   *reserve,
+			GuardMiB:     256,
+			MemoryMiB:    *memMiB,
+			CPUs:         *cpus,
+			DiskPath:     *diskPath,
+			DiskMinBytes: uint64(*diskMin) << 30,
+		}
+		gpunode.DefaultLimits(&cfg)
+		mgr, err := gpunode.NewManager(cfg, st, gpu, gpunode.Podman{Path: *podman})
+		if err != nil {
+			return err
+		}
+		s := gpunode.NewServer(st, gpu)
+		s.SetManager(mgr)
+		mctx, cancel := context.WithCancel(ctx)
+		mgr.Start(mctx)
+		err = serve(ctx, *addr, s, out)
+		cancel()
+		mgr.Wait()
+		return err
 	default:
 		return errors.New(usage)
 	}
 	return nil
 }
 
-func serve(ctx context.Context, addr string, s *gpunode.Server, out io.Writer) error {
+func checkLoopback(addr string) error {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return fmt.Errorf("addr %q: %w", addr, err)
 	}
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		return fmt.Errorf("addr %q: serve listens on loopback only; expose it with cloudflared", addr)
+	}
+	return nil
+}
+
+func serve(ctx context.Context, addr string, s *gpunode.Server, out io.Writer) error {
+	if err := checkLoopback(addr); err != nil {
+		return err
 	}
 	srv := &http.Server{
 		Addr:              addr,

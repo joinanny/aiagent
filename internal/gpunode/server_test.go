@@ -17,10 +17,12 @@ type fakeGPU struct{ st GPUStatus }
 func (f fakeGPU) Status(context.Context) (GPUStatus, error) { return f.st, nil }
 
 type rig struct {
-	t     *testing.T
-	srv   *httptest.Server
-	admin string
-	user  string
+	t      *testing.T
+	srv    *httptest.Server
+	admin  string
+	user   string
+	userID string
+	run    *fakeRunner
 }
 
 func newRig(t *testing.T) *rig {
@@ -33,14 +35,23 @@ func newRig(t *testing.T) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, _, err := st.AddUser("lew")
+	user, u, err := st.AddUser("lew")
 	if err != nil {
 		t.Fatal(err)
 	}
 	gpu := fakeGPU{GPUStatus{Name: "NVIDIA GeForce RTX 5070", MemoryTotalMiB: 12227, MemoryUsedMiB: 2041, UtilPct: 3}}
-	srv := httptest.NewServer(NewServer(st, gpu).Handler())
-	t.Cleanup(srv.Close)
-	return &rig{t: t, srv: srv, admin: admin, user: user}
+	run := newFakeRunner()
+	m, err := NewManager(testConfig(t), st, gpu, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.Start(ctx)
+	s := NewServer(st, gpu)
+	s.SetManager(m)
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(func() { srv.Close(); run.releaseAll(); cancel(); m.Wait() })
+	return &rig{t: t, srv: srv, admin: admin, user: user, userID: u.ID, run: run}
 }
 
 // rpc posts one JSON-RPC message with token and returns the HTTP status and decoded body.

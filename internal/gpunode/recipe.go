@@ -1,0 +1,112 @@
+package gpunode
+
+import (
+	"fmt"
+	"strconv"
+)
+
+// TrainParams are the only knobs a user may turn on a recipe. Each is checked
+// against a range and passed to the container as one argv element; nothing a
+// user sends is ever parsed by a shell.
+type TrainParams struct {
+	Size       string  `json:"size,omitempty"`
+	Epochs     int     `json:"epochs,omitempty"`
+	Batch      int     `json:"batch,omitempty"`
+	Accum      int     `json:"accum,omitempty"`
+	Resolution int     `json:"resolution,omitempty"`
+	LR         float64 `json:"lr,omitempty"`
+	Patience   int     `json:"patience,omitempty"`
+}
+
+// Recipe is a fixed training and serving program baked into a container image.
+type Recipe struct {
+	Name           string `json:"name"`
+	Description    string `json:"description"`
+	Image          string `json:"image"`
+	DefaultVRAMMiB int    `json:"defaultVramMiB"`
+}
+
+// RFDETRSegImage is the tag the admin builds from packaging/gpunode/rfdetr-seg.
+const RFDETRSegImage = "localhost/gpunode/rfdetr-seg:1"
+
+var recipes = []Recipe{{
+	Name: "rfdetr-seg",
+	Description: "RF-DETR-Seg (Apache-2.0) instance segmentation, fine-tuned from COCO weights or from one of your model versions. " +
+		"Dataset: COCO with polygon masks (train/ and valid/ each with _annotations.coco.json); classes come from the dataset " +
+		"(e.g. flare_stack, flame, smoke, steam, cloud). size nano|small; resolution 0 = model default, else a multiple of 12 (nano) or 24 (small).",
+	Image:          RFDETRSegImage,
+	DefaultVRAMMiB: 4096,
+}}
+
+func findRecipe(name string) (Recipe, bool) {
+	for _, r := range recipes {
+		if r.Name == name {
+			return r, true
+		}
+	}
+	return Recipe{}, false
+}
+
+func inRange(name string, v *int, def, lo, hi int) error {
+	if *v == 0 {
+		*v = def
+	}
+	if *v < lo || *v > hi {
+		return fmt.Errorf("%s %d: allowed %d-%d", name, *v, lo, hi)
+	}
+	return nil
+}
+
+// validate fills defaults and checks every field.
+func (r Recipe) validate(p *TrainParams) error {
+	if p.Size == "" {
+		p.Size = "nano"
+	}
+	step := map[string]int{"nano": 12, "small": 24}[p.Size]
+	if step == 0 {
+		return fmt.Errorf("size %q: use nano or small", p.Size)
+	}
+	if p.Resolution != 0 && (p.Resolution < 192 || p.Resolution > 1200 || p.Resolution%step != 0) {
+		return fmt.Errorf("resolution %d: 0 or a multiple of %d in 192-1200 for %s", p.Resolution, step, p.Size)
+	}
+	for _, c := range []struct {
+		name          string
+		v             *int
+		def, lo, high int
+	}{
+		{"epochs", &p.Epochs, 20, 1, 300},
+		{"batch", &p.Batch, 4, 1, 32},
+		{"accum", &p.Accum, 4, 1, 32},
+		{"patience", &p.Patience, 10, 1, 100},
+	} {
+		if err := inRange(c.name, c.v, c.def, c.lo, c.high); err != nil {
+			return err
+		}
+	}
+	if p.LR == 0 {
+		p.LR = 1e-4
+	}
+	if p.LR < 1e-6 || p.LR > 1e-2 {
+		return fmt.Errorf("lr %g: allowed 1e-6 to 1e-2", p.LR)
+	}
+	return nil
+}
+
+// trainArgs is the argv after the image's python entrypoint. Paths are the
+// fixed mount points inside the container.
+func (r Recipe) trainArgs(p TrainParams, base bool) []string {
+	a := []string{"/opt/gpunode/train.py", "--data", "/data", "--out", "/out", "--size", p.Size,
+		"--epochs", strconv.Itoa(p.Epochs), "--batch", strconv.Itoa(p.Batch), "--accum", strconv.Itoa(p.Accum),
+		"--lr", strconv.FormatFloat(p.LR, 'g', -1, 64), "--patience", strconv.Itoa(p.Patience)}
+	if p.Resolution != 0 {
+		a = append(a, "--resolution", strconv.Itoa(p.Resolution))
+	}
+	if base {
+		a = append(a, "--base", "/base/model.pth")
+	}
+	return a
+}
+
+func (r Recipe) serveArgs() []string {
+	return []string{"/opt/gpunode/serve.py", "--model", "/model", "--socket", "/run/gpunode/serve.sock"}
+}

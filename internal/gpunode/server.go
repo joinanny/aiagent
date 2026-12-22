@@ -42,6 +42,7 @@ type rpcError struct {
 type Server struct {
 	store *Store
 	gpu   GPU
+	mgr   *Manager
 
 	failMu sync.Mutex
 	fails  map[string][]time.Time
@@ -51,9 +52,13 @@ func NewServer(store *Store, gpu GPU) *Server {
 	return &Server{store: store, gpu: gpu, fails: map[string][]time.Time{}}
 }
 
+// SetManager turns on the train, deploy and dataset tools and the predict route.
+func (s *Server) SetManager(m *Manager) { s.mgr = m }
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp", s.serveMCP)
+	mux.HandleFunc("POST /d/{id}/predict", s.servePredict)
 	return mux
 }
 
@@ -118,23 +123,8 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "use POST", http.StatusMethodNotAllowed)
 		return
 	}
-	// MCP clients are not browsers; a browser Origin means DNS rebinding or a page
-	// trying to borrow the network position.
-	if r.Header.Get("Origin") != "" {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	id, ok := s.store.Identify(strings.TrimSpace(tok))
+	id, ok := s.authenticate(w, r)
 	if !ok {
-		addr, now := clientAddr(r), time.Now()
-		if s.lockedOut(addr, now) {
-			http.Error(w, "too many wrong tokens", http.StatusTooManyRequests)
-			return
-		}
-		s.noteFailure(addr, now)
-		w.Header().Set("WWW-Authenticate", `Bearer realm="gpunode"`)
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
@@ -159,6 +149,30 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeRPC(w, s.handle(r, id, m))
+}
+
+// authenticate checks the bearer token; on failure it has written the response.
+func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (Identity, bool) {
+	// MCP clients are not browsers; a browser Origin means DNS rebinding or a page
+	// trying to borrow the network position.
+	if r.Header.Get("Origin") != "" {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return Identity{}, false
+	}
+	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	id, ok := s.store.Identify(strings.TrimSpace(tok))
+	if !ok {
+		addr, now := clientAddr(r), time.Now()
+		if s.lockedOut(addr, now) {
+			http.Error(w, "too many wrong tokens", http.StatusTooManyRequests)
+			return Identity{}, false
+		}
+		s.noteFailure(addr, now)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="gpunode"`)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return Identity{}, false
+	}
+	return id, true
 }
 
 func writeRPC(w http.ResponseWriter, m rpcMsg) {

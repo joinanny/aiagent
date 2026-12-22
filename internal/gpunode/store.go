@@ -42,6 +42,24 @@ type User struct {
 	Hash      string    `json:"hash"`
 	CreatedAt time.Time `json:"createdAt"`
 	RevokedAt time.Time `json:"revokedAt,omitzero"`
+	Quota     Quota     `json:"quota,omitzero"`
+}
+
+// Quota is what the admin lets a user spend. A zero quota allows nothing, so
+// a new user cannot train until the admin sets one. GPU minutes cover training
+// and deploy wall time; VRAMMiB caps the sum a user holds at once; Images
+// counts predictions through deploy endpoints.
+type Quota struct {
+	GPUMinutes int  `json:"gpuMinutes"`
+	VRAMMiB    int  `json:"vramMiB"`
+	Images     int  `json:"images"`
+	Paused     bool `json:"paused,omitempty"`
+}
+
+// QuotaChange sets only the fields that are not nil.
+type QuotaChange struct {
+	GPUMinutes, VRAMMiB, Images *int
+	Paused                      *bool
 }
 
 func (u User) active() bool { return u.RevokedAt.IsZero() }
@@ -244,4 +262,58 @@ func (s *Store) save() error {
 	}
 	s.raw = b
 	return nil
+}
+
+// Quota returns an active user's quota.
+func (s *Store) Quota(userID string) (Quota, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_ = s.refresh()
+	for _, u := range s.st.Users {
+		if u.ID == userID && u.active() {
+			return u.Quota, true
+		}
+	}
+	return Quota{}, false
+}
+
+// SetQuota changes an active user's quota, found by id or name, and returns the new one.
+func (s *Store) SetQuota(idOrName string, c QuotaChange) (User, error) {
+	for _, v := range []*int{c.GPUMinutes, c.VRAMMiB, c.Images} {
+		if v != nil && *v < 0 {
+			return User{}, errors.New("quota values must be 0 or more")
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.refresh(); err != nil {
+		return User{}, err
+	}
+	for i := range s.st.Users {
+		u := &s.st.Users[i]
+		if !u.active() || (u.ID != idOrName && u.Name != idOrName) {
+			continue
+		}
+		old := u.Quota
+		if c.GPUMinutes != nil {
+			u.Quota.GPUMinutes = *c.GPUMinutes
+		}
+		if c.VRAMMiB != nil {
+			u.Quota.VRAMMiB = *c.VRAMMiB
+		}
+		if c.Images != nil {
+			u.Quota.Images = *c.Images
+		}
+		if c.Paused != nil {
+			u.Quota.Paused = *c.Paused
+		}
+		if err := s.save(); err != nil {
+			u.Quota = old
+			return User{}, err
+		}
+		out := *u
+		out.Hash = ""
+		return out, nil
+	}
+	return User{}, fmt.Errorf("no active user %q", idOrName)
 }
