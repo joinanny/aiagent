@@ -57,6 +57,9 @@ type fakeRunner struct {
 	// "backgrounded" line for the session's own id. The real CLI starts a copy
 	// under a new id, and prints that id, when another process has the session.
 	bgResumeOut string
+	// bgKeepsOptions: a background job keeps its saved options, so a resume
+	// with any flag starts a copy (Claude Code 2.1.354).
+	bgKeepsOptions bool
 	// bgResumeFail, when set, is what a failing `claude --bg --resume` prints
 	// before it exits 1.
 	bgResumeFail string
@@ -396,6 +399,12 @@ func (f *fakeRunner) wakeTmux(args []string) ([]byte, error) {
 			end = len(args)
 		}
 		cmd := args[end-4 : end]
+		if f.bgKeepsOptions {
+			f.bgResumeOut = ""
+			if slices.Contains(args[:end], "--mcp-config") {
+				f.bgResumeOut = "note: background session keeps its own saved options, so the flags you passed started a copy as cccc9999.\nbackgrounded · cccc9999 (idle — send a prompt to start)\n"
+			}
+		}
 		dir := ""
 		if i := slices.Index(args, "-c"); i >= 0 && i+1 < end {
 			dir = args[i+1]

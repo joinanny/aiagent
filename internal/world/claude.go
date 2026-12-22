@@ -41,6 +41,8 @@ type claudeRegistry struct {
 	// JobID is a background job's short id. It stays when the job's
 	// conversation moves to a new session id (sessionId changes).
 	JobID string `json:"jobId"`
+	// Version is the Claude Code this process runs.
+	Version string `json:"version"`
 }
 
 type claudeLine struct {
@@ -405,6 +407,9 @@ func (c *Collector) collectClaude(home, owner string, since time.Time, pt procTa
 			home:         home,
 			Status:       StatusRunning,
 			ActivityType: ActivityUnknown,
+		}
+		if claudeVersionBinary.MatchString(reg.Version) {
+			s.CLIVersion = reg.Version
 		}
 		if reg.Status == "idle" {
 			s.Status, s.ActivityType = StatusIdle, ActivityIdle
