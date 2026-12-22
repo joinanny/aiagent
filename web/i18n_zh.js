@@ -324,6 +324,11 @@ var ZH = {
   '✅ ตกลง ปิดงาน': '✅ 接受并关闭任务',
   'คัดลอกข้อความ': '复制消息',
   'ส่งให้ agent': '发送给 agent',
+  'bundle ใหญ่เกิน 20 MB': 'bundle 超过 20 MB',
+  'branch ไม่ได้อยู่ที่ commit ที่ตรวจแล้ว ให้ยื่น review ใหม่': '分支已不在评审过的 commit 上，请重新提交评审',
+  'สร้าง git bundle ไม่สำเร็จ': '无法创建 git bundle',
+  'ตรวจ bundle ไม่ได้': '无法检查 bundle',
+  'bundle จากห้องไม่ตรงกับ commit ที่อนุมัติ': '房间的 bundle 与批准的 commit 不一致',
   'คำขอให้ admin ทำต่อ': '请求管理员处理',
   'อนุมัติ MR': '批准 MR',
   'ไม่อนุมัติ': '不批准',
@@ -1700,6 +1705,7 @@ var ZH = {
 
 // Fragments of a server message (Thai), replaced one by one; see SERVER_PARTS in i18n.js.
 var ZH_PARTS = [
+  ['ห้องสร้าง bundle ไม่ได้ (', '房间无法生成 bundle ('],
   ['หน้าตรวจนี้มีรายการอยู่แล้ว (', '该评审页面已有请求 ('],
   ['รายการนี้อยู่ในสถานะ ', '该请求当前状态：'],
   ['Claude Code ไม่ตอบภายใน 30 วินาที', 'Claude Code 在 30 秒内没有响应'],

@@ -416,6 +416,11 @@ var EN = {
   '✅ ตกลง ปิดงาน': '✅ Accept and close',
   'คัดลอกข้อความ': 'Copy the message',
   'ส่งให้ agent': 'Send to the agent',
+  'bundle ใหญ่เกิน 20 MB': 'the bundle is over 20 MB',
+  'branch ไม่ได้อยู่ที่ commit ที่ตรวจแล้ว ให้ยื่น review ใหม่': 'the branch is no longer at the reviewed commit; file a new review',
+  'สร้าง git bundle ไม่สำเร็จ': 'could not create the git bundle',
+  'ตรวจ bundle ไม่ได้': 'could not check the bundle',
+  'bundle จากห้องไม่ตรงกับ commit ที่อนุมัติ': 'the room’s bundle does not match the approved commit',
   'คำขอให้ admin ทำต่อ': 'Requests for the admin',
   'อนุมัติ MR': 'Approve the MR',
   'ไม่อนุมัติ': 'Reject',
@@ -1922,6 +1927,7 @@ function tr (s) {
 // Service messages are Thai. One built with a name or a number in it is not a
 // whole key, so its fixed parts are replaced.
 var SERVER_PARTS = [
+  ['ห้องสร้าง bundle ไม่ได้ (', 'the room could not make the bundle ('],
   ['หน้าตรวจนี้มีรายการอยู่แล้ว (', 'this review page already has a request ('],
   ['รายการนี้อยู่ในสถานะ ', 'this request is already '],
   ['Claude Code ไม่ตอบภายใน 30 วินาที', 'Claude Code did not answer within 30 seconds'],

@@ -756,6 +756,7 @@ func (s *Service) Mount(app *fiber.App) {
 	api.Post("/reviews/:id/compose", s.handleReviewCompose)
 	api.Post("/reviews/:id/decision", s.handleReviewDecision)
 	api.Get("/admin-actions", s.handleAdminActions)
+	api.Post("/admin-actions/bundle", s.handleAdminActionBundle)
 	api.Post("/admin-actions/:id/approve", s.handleAdminActionApprove)
 	api.Post("/admin-actions/:id/reject", s.handleAdminActionReject)
 	api.Post("/admin-actions/:id/retry", s.handleAdminActionRetry)
