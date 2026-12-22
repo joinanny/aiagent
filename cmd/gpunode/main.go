@@ -7,7 +7,7 @@
 //	gpunode user revoke <id>
 //	gpunode quota set [--gpu-min N] [--vram-mib N] [--images N] <id|name>
 //	gpunode serve [--addr 127.0.0.1:8790] [--reserve-mib 3072] [--disk-path /mnt/c] [--dataset-root DIR]...
-//	gpunode dataset convert-yolo --src DIR --dst DIR [--box-lines skip-image|rect|skip]
+//	gpunode dataset convert-yolo --src DIR --dst DIR [--box-lines skip-image|rect|skip|no-mask] [--not-annotated CLASS=LIST]...
 //
 // serve listens on loopback only; the team reaches it through cloudflared.
 // See docs/GPUNODE.md.
@@ -65,6 +65,22 @@ type roots []string
 func (r *roots) String() string     { return strings.Join(*r, ",") }
 func (r *roots) Set(v string) error { *r = append(*r, v); return nil }
 
+// classLists collects a repeatable --not-annotated CLASS=LIST flag.
+type classLists map[string]string
+
+func (c classLists) String() string { return "" }
+func (c classLists) Set(v string) error {
+	class, file, _ := strings.Cut(v, "=")
+	if class == "" || file == "" {
+		return fmt.Errorf("%q: want CLASS=LIST", v)
+	}
+	if _, dup := c[class]; dup {
+		return fmt.Errorf("class %s given twice", class)
+	}
+	c[class] = file
+	return nil
+}
+
 func openStore(dir string) (*gpunode.Store, error) {
 	return gpunode.OpenStore(filepath.Join(dir, "tokens.json"))
 }
@@ -98,15 +114,17 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	fs.Var(&dataRoots, "dataset-root", "directory under which the admin may register server datasets (repeatable)")
 	srcDir := fs.String("src", "", "convert-yolo: YOLO dataset directory (data.yaml, images/, labels/)")
 	dstDir := fs.String("dst", "", "convert-yolo: new COCO directory (must not exist or be empty)")
-	boxLines := fs.String("box-lines", gpunode.BoxLinesSkipImage, "convert-yolo: box-only lines: skip-image, rect or skip")
+	boxLines := fs.String("box-lines", gpunode.BoxLinesSkipImage, "convert-yolo: box-only lines: skip-image, rect, skip or no-mask")
+	notAnnotated := classLists{}
+	fs.Var(notAnnotated, "not-annotated", "convert-yolo: CLASS=LIST, a file in --src naming the images where CLASS was not labelled (repeatable)")
 	if err := fs.Parse(rest); err != nil {
 		return err
 	}
 	if cmd == "dataset convert-yolo" {
 		if fs.NArg() != 0 {
-			return errors.New("usage: gpunode dataset convert-yolo --src DIR --dst DIR [--box-lines skip-image|rect|skip]")
+			return errors.New("usage: gpunode dataset convert-yolo --src DIR --dst DIR [--box-lines skip-image|rect|skip|no-mask] [--not-annotated CLASS=LIST]...")
 		}
-		rep, err := gpunode.ConvertYOLO(*srcDir, *dstDir, gpunode.YOLOOptions{BoxLines: *boxLines})
+		rep, err := gpunode.ConvertYOLO(*srcDir, *dstDir, gpunode.YOLOOptions{BoxLines: *boxLines, NotAnnotated: notAnnotated})
 		printYOLOReport(out, rep)
 		if err != nil {
 			return err
@@ -224,12 +242,14 @@ func printYOLOReport(out io.Writer, r gpunode.YOLOReport) {
 	fmt.Fprintf(out, "source %s\nclasses: %s\n", r.Source, strings.Join(r.Classes, ", "))
 	for _, name := range []string{"train", "valid", "test"} {
 		if sp, ok := r.Splits[name]; ok {
-			fmt.Fprintf(out, "%s: %d images, %d annotations, %d background\n", name, sp.Images, sp.Annotations, sp.Background)
+			fmt.Fprintf(out, "%s: %d images, %d annotations (%d without a mask), %d background, %d with a class not annotated\n",
+				name, sp.Images, sp.Annotations, sp.NoMask, sp.Background, sp.NotExhaustive)
 		}
 	}
 	fmt.Fprintf(out, "images linked %d, copied %d\n", r.Linked, r.Copied)
 	fmt.Fprintf(out, "box-only lines %d (%s), images dropped for them %d\n", r.BoxLines, r.BoxLinesMode, r.DroppedImages)
-	fmt.Fprintf(out, "bad lines %d, bad images %d, label files without image %d\n", r.BadLines, r.BadImages, r.MissingImages)
+	fmt.Fprintf(out, "bad lines %d, bad images %d, label files without image %d, listed names without image %d\n",
+		r.BadLines, r.BadImages, r.MissingImages, r.UnknownListed)
 	for _, p := range r.Problems {
 		fmt.Fprintf(out, "  %s\n", p)
 	}

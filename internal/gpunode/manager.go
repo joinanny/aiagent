@@ -46,18 +46,19 @@ type Config struct {
 
 // Task is one training job or one deploy.
 type Task struct {
-	ID          string      `json:"id"`
-	Kind        string      `json:"kind"` // train | deploy
-	UserID      string      `json:"userId"`
-	UserName    string      `json:"user"`
-	State       string      `json:"state"` // queued running succeeded failed cancelled expired interrupted lost
-	Error       string      `json:"error,omitempty"`
-	Recipe      string      `json:"recipe"`
-	Dataset     string      `json:"dataset,omitempty"`
-	Model       string      `json:"model"`
-	Params      TrainParams `json:"params,omitzero"`
-	BaseVersion int         `json:"baseVersion,omitempty"`
-	BaseModel   string      `json:"baseModel,omitempty"`
+	ID            string      `json:"id"`
+	Kind          string      `json:"kind"` // train | deploy
+	UserID        string      `json:"userId"`
+	UserName      string      `json:"user"`
+	State         string      `json:"state"` // queued running succeeded failed cancelled expired interrupted lost
+	Error         string      `json:"error,omitempty"`
+	Recipe        string      `json:"recipe"`
+	RecipeVersion int         `json:"recipeVersion"` // picks the image; state from before versions has none (= 1)
+	Dataset       string      `json:"dataset,omitempty"`
+	Model         string      `json:"model"`
+	Params        TrainParams `json:"params,omitzero"`
+	BaseVersion   int         `json:"baseVersion,omitempty"`
+	BaseModel     string      `json:"baseModel,omitempty"`
 	// ModelVersion is the version a train job produced, or the one a deploy serves.
 	ModelVersion int       `json:"modelVersion,omitempty"`
 	BaseJobID    string    `json:"-"`
@@ -82,17 +83,18 @@ type taskFile struct {
 
 // Model is one registered version: the output of a succeeded train job.
 type Model struct {
-	UserID     string             `json:"userId"`
-	UserName   string             `json:"user"`
-	Name       string             `json:"name"`
-	Version    int                `json:"version"`
-	JobID      string             `json:"jobId"`
-	Recipe     string             `json:"recipe"`
-	Size       string             `json:"size"`
-	Resolution int                `json:"resolution,omitempty"`
-	Classes    []string           `json:"classes"`
-	Metrics    map[string]float64 `json:"metrics"`
-	CreatedAt  time.Time          `json:"createdAt"`
+	UserID        string             `json:"userId"`
+	UserName      string             `json:"user"`
+	Name          string             `json:"name"`
+	Version       int                `json:"version"`
+	JobID         string             `json:"jobId"`
+	Recipe        string             `json:"recipe"`
+	RecipeVersion int                `json:"recipeVersion"` // trained it, and serves it
+	Size          string             `json:"size"`
+	Resolution    int                `json:"resolution,omitempty"`
+	Classes       []string           `json:"classes"`
+	Metrics       map[string]float64 `json:"metrics"`
+	CreatedAt     time.Time          `json:"createdAt"`
 }
 
 // Dataset is one unpacked upload in a user's workspace, or a directory on
@@ -191,12 +193,16 @@ func (m *Manager) load() error {
 	}
 	fi, _ := os.Stat(m.cfg.StatePath)
 	m.models, m.datasets = sf.Models, sf.Datasets
+	for i := range m.models {
+		m.models[i].RecipeVersion = max(m.models[i].RecipeVersion, 1)
+	}
 	if sf.Usage != nil {
 		m.usage = sf.Usage
 	}
 	for _, tf := range sf.Tasks {
 		t := tf.Task
 		t.BaseJobID, t.ModelJobID = tf.BaseJobID, tf.ModelJobID
+		t.RecipeVersion = max(t.RecipeVersion, 1)
 		if t.State == "running" {
 			// it ran until at least the last save; charge that much
 			t.State, t.Error, t.EndedAt, t.Ready = "lost", "gpunode restarted while this ran", fi.ModTime().UTC(), false
@@ -466,16 +472,17 @@ func (m *Manager) DeleteDataset(id Identity, name string) error {
 
 // ---- submit ----
 
-// TrainRequest is what train_submit accepts.
+// TrainRequest is what train_submit accepts. RecipeVersion 0 means the latest.
 type TrainRequest struct {
-	Recipe      string      `json:"recipe"`
-	Dataset     string      `json:"dataset"`
-	Model       string      `json:"model"`
-	VRAMMiB     int         `json:"vram_mib"`
-	MaxMinutes  int         `json:"max_minutes"`
-	BaseModel   string      `json:"base_model"`
-	BaseVersion int         `json:"base_version"`
-	Params      TrainParams `json:"params"`
+	Recipe        string      `json:"recipe"`
+	RecipeVersion int         `json:"recipe_version"`
+	Dataset       string      `json:"dataset"`
+	Model         string      `json:"model"`
+	VRAMMiB       int         `json:"vram_mib"`
+	MaxMinutes    int         `json:"max_minutes"`
+	BaseModel     string      `json:"base_model"`
+	BaseVersion   int         `json:"base_version"`
+	Params        TrainParams `json:"params"`
 }
 
 // DeployRequest is what deploy_create accepts. Version 0 means the latest.
@@ -530,9 +537,9 @@ func (m *Manager) SubmitTrain(id Identity, req TrainRequest) (Task, error) {
 	if err != nil {
 		return Task{}, err
 	}
-	r, ok := findRecipe(req.Recipe)
+	r, ok := findRecipe(req.Recipe, req.RecipeVersion)
 	if !ok {
-		return Task{}, fmt.Errorf("unknown recipe %q; see recipe_list", req.Recipe)
+		return Task{}, fmt.Errorf("unknown recipe %q version %d; see recipe_list", req.Recipe, req.RecipeVersion)
 	}
 	if !nameRE.MatchString(req.Model) {
 		return Task{}, fmt.Errorf("model name %q: use 1-40 of a-z 0-9 . _ -", req.Model)
@@ -551,14 +558,19 @@ func (m *Manager) SubmitTrain(id Identity, req TrainRequest) (Task, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.findDataset(id.UserID, req.Dataset) == nil {
+	ds := m.findDataset(id.UserID, req.Dataset)
+	if ds == nil {
 		return Task{}, fmt.Errorf("no dataset %q in your workspace; see dataset_list", req.Dataset)
+	}
+	if ds.partial() && !r.partialLabels {
+		return Task{}, fmt.Errorf("dataset %q has partial labels (no_mask or not_exhaustive_category_ids), which %s version %d would train as background; use recipe_version 2",
+			req.Dataset, r.Name, r.Version)
 	}
 	if err := m.checkServerDataLocked(id.UserID, req.Dataset); err != nil {
 		return Task{}, err
 	}
 	t := &Task{ID: newID("j-"), Kind: "train", UserID: id.UserID, UserName: id.Name, State: "queued",
-		Recipe: r.Name, Dataset: req.Dataset, Model: req.Model, VRAMMiB: req.VRAMMiB, MaxMinutes: req.MaxMinutes,
+		Recipe: r.Name, RecipeVersion: r.Version, Dataset: req.Dataset, Model: req.Model, VRAMMiB: req.VRAMMiB, MaxMinutes: req.MaxMinutes,
 		SubmittedAt: time.Now().UTC()}
 	if req.BaseModel != "" {
 		base := m.findModel(id.UserID, req.BaseModel, req.BaseVersion)
@@ -614,7 +626,7 @@ func (m *Manager) CreateDeploy(id Identity, req DeployRequest) (Task, error) {
 		return Task{}, err
 	}
 	t := &Task{ID: newID("d-"), Kind: "deploy", UserID: id.UserID, UserName: id.Name, State: "queued",
-		Recipe: md.Recipe, Model: md.Name, ModelVersion: md.Version, ModelJobID: md.JobID,
+		Recipe: md.Recipe, RecipeVersion: md.RecipeVersion, Model: md.Name, ModelVersion: md.Version, ModelJobID: md.JobID,
 		VRAMMiB: req.VRAMMiB, MaxMinutes: req.TTLMinutes, SubmittedAt: time.Now().UTC()}
 	m.tasks = append(m.tasks, t)
 	if err := m.saveLocked(); err != nil {
@@ -683,7 +695,7 @@ func (m *Manager) kickLocked() {
 }
 
 func (m *Manager) specLocked(t *Task) RunSpec {
-	r, _ := findRecipe(t.Recipe)
+	r, _ := findRecipe(t.Recipe, t.RecipeVersion)
 	s := RunSpec{Name: containerName(t.ID), Image: r.Image, Entrypoint: "python", GPU: true,
 		MemoryMiB: m.cfg.MemoryMiB, CPUs: m.cfg.CPUs,
 		Env: map[string]string{"GPUNODE_VRAM_FRACTION": fmt.Sprintf("%.3f", float64(t.VRAMMiB)/float64(m.totalMiB)),
@@ -911,7 +923,7 @@ func (m *Manager) registerLocked(t *Task) error {
 		v = prev.Version + 1
 	}
 	m.models = append(m.models, Model{UserID: t.UserID, UserName: t.UserName, Name: t.Model, Version: v, JobID: t.ID,
-		Recipe: t.Recipe, Size: t.Params.Size, Resolution: t.Params.Resolution, Classes: res.Classes, Metrics: res.Metrics,
+		Recipe: t.Recipe, RecipeVersion: t.RecipeVersion, Size: t.Params.Size, Resolution: t.Params.Resolution, Classes: res.Classes, Metrics: res.Metrics,
 		CreatedAt: time.Now().UTC()})
 	t.ModelVersion = v
 	return nil

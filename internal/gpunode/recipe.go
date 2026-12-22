@@ -2,6 +2,7 @@ package gpunode
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 )
 
@@ -21,26 +22,41 @@ type TrainParams struct {
 // Recipe is a fixed training and serving program baked into a container image.
 type Recipe struct {
 	Name           string `json:"name"`
+	Version        int    `json:"version"`
 	Description    string `json:"description"`
 	Image          string `json:"image"`
 	DefaultVRAMMiB int    `json:"defaultVramMiB"`
+
+	partialLabels bool // understands no_mask and not_exhaustive_category_ids
 }
 
-// RFDETRSegImage is the tag the admin builds from packaging/gpunode/rfdetr-seg.
-const RFDETRSegImage = "localhost/gpunode/rfdetr-seg:1"
-
+// recipes lists every version of each recipe, oldest first. A version stays
+// here as long as a model trained with it may be deployed: a model is served
+// by the image that trained it. The tags are built by the admin from
+// packaging/gpunode/<name>.
 var recipes = []Recipe{{
-	Name: "rfdetr-seg",
+	Name:           "rfdetr-seg",
+	Version:        1,
+	Description:    "The first RF-DETR-Seg recipe. Plain COCO datasets only: it refuses datasets with partial labels.",
+	Image:          "localhost/gpunode/rfdetr-seg:1",
+	DefaultVRAMMiB: 4096,
+}, {
+	Name:    "rfdetr-seg",
+	Version: 2,
 	Description: "RF-DETR-Seg (Apache-2.0) instance segmentation, fine-tuned from COCO weights or from one of your model versions. " +
 		"Dataset: COCO with polygon masks (train/ and valid/ each with _annotations.coco.json); classes come from the dataset " +
-		"(e.g. flare_stack, flame, smoke, steam, cloud). size nano|small; resolution 0 = model default, else a multiple of 12 (nano) or 24 (small).",
-	Image:          RFDETRSegImage,
+		"(e.g. flare_stack, flame, smoke, steam, cloud). size nano|small; resolution 0 = model default, else a multiple of 12 (nano) or 24 (small). " +
+		"Partial labels: an annotation with no_mask=true trains box and class only; categories in an image's not_exhaustive_category_ids " +
+		"are not trained as background there.",
+	Image:          "localhost/gpunode/rfdetr-seg:2",
 	DefaultVRAMMiB: 4096,
+	partialLabels:  true,
 }}
 
-func findRecipe(name string) (Recipe, bool) {
-	for _, r := range recipes {
-		if r.Name == name {
+// findRecipe returns one version of a recipe; version 0 is the latest.
+func findRecipe(name string, version int) (Recipe, bool) {
+	for _, r := range slices.Backward(recipes) {
+		if r.Name == name && (version == 0 || version == r.Version) {
 			return r, true
 		}
 	}

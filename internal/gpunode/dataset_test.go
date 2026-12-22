@@ -3,6 +3,7 @@ package gpunode
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -111,5 +112,73 @@ func TestExtractDatasetRejectsUnsafeOrBadArchives(t *testing.T) {
 	}
 	if _, err := extractDataset(writeZip(t, many), filepath.Join(t.TempDir(), "ds"), testLimits); err == nil {
 		t.Error("too many files accepted")
+	}
+}
+
+// cocoWith is a dataset whose train annotations are body and whose valid ones are plain.
+func cocoWith(body string) []zentry {
+	return []zentry{
+		{name: "train/_annotations.coco.json", body: body},
+		{name: "valid/_annotations.coco.json", body: cocoJSON},
+	}
+}
+
+const partialCats = `"categories":[{"id":0,"name":"flame"},{"id":4,"name":"flare_stack"}]`
+
+func TestExtractDatasetCountsPartialLabels(t *testing.T) {
+	body := `{"images":[{"id":1,"file_name":"a.jpg","width":8,"height":6,"not_exhaustive_category_ids":[4]},
+{"id":2,"file_name":"b.jpg","width":8,"height":6,"not_exhaustive_category_ids":[]},{"id":3,"file_name":"c.jpg"}],` + partialCats + `,
+"annotations":[{"id":0,"image_id":1,"category_id":0,"bbox":[1,1,2,2],"segmentation":[],"no_mask":true},
+{"id":1,"image_id":2,"category_id":0,"bbox":[1,1,2,2],"segmentation":[[1,1,3,1,3,3]],"no_mask":false}]}`
+	info, err := extractDataset(writeZip(t, cocoWith(body)), filepath.Join(t.TempDir(), "ds"), testLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.NoMask != 1 || info.NotExhaustive != 1 {
+		t.Fatalf("no-mask annotations %d, not-exhaustive images %d, want 1 and 1", info.NoMask, info.NotExhaustive)
+	}
+}
+
+func TestExtractDatasetRefusesBadPartialLabels(t *testing.T) {
+	img := func(fields string) string {
+		return `{"images":[{"id":1,"file_name":"a.jpg",` + fields + `}],` + partialCats + `,"annotations":[]}`
+	}
+	ann := func(fields string) string {
+		return `{"images":[{"id":1,"file_name":"a.jpg"}],` + partialCats + `,"annotations":[{"id":0,"image_id":1,"category_id":0,` + fields + `}]}`
+	}
+	many := make([]string, 64)
+	for i := range many {
+		many[i] = fmt.Sprintf(`{"id":%d,"name":"c%d"}`, i, i)
+	}
+	for name, body := range map[string]string{
+		"not a list":            img(`"width":8,"height":6,"not_exhaustive_category_ids":4`),
+		"names, not ids":        img(`"width":8,"height":6,"not_exhaustive_category_ids":["flare_stack"]`),
+		"unknown category":      img(`"width":8,"height":6,"not_exhaustive_category_ids":[2]`),
+		"no image size":         img(`"not_exhaustive_category_ids":[4]`),
+		"no_mask not a boolean": ann(`"bbox":[1,1,2,2],"no_mask":1`),
+		"no_mask with a shape":  ann(`"bbox":[1,1,2,2],"segmentation":[[1,1,3,1,3,3]],"no_mask":true`),
+		"no_mask without a box": ann(`"no_mask":true`),
+		"no_mask, empty box":    ann(`"bbox":[1,1,0,2],"no_mask":true`),
+		"no_mask on a crowd":    ann(`"bbox":[1,1,2,2],"iscrowd":1,"no_mask":true`),
+		"too many categories": `{"images":[{"id":1,"width":8,"height":6,"not_exhaustive_category_ids":[4]}],"categories":[` +
+			strings.Join(many, ",") + `],"annotations":[]}`,
+	} {
+		dest := filepath.Join(t.TempDir(), "ds")
+		if _, err := extractDataset(writeZip(t, cocoWith(body)), dest, testLimits); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// Fields gpunode does not read must not start to fail plain datasets.
+func TestExtractDatasetLeavesPlainAnnotationsAlone(t *testing.T) {
+	body := `{"images":[{"id":"x1","width":"8"}],"categories":[{"id":0,"name":"flame"}],
+"annotations":[{"id":0,"image_id":"x1","bbox":["1",1,2],"segmentation":{"counts":"04","size":[4,4]},"iscrowd":true}]}`
+	info, err := extractDataset(writeZip(t, cocoWith(body)), filepath.Join(t.TempDir(), "ds"), testLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.NoMask != 0 || info.NotExhaustive != 0 {
+		t.Errorf("info %+v", info)
 	}
 }

@@ -270,7 +270,7 @@ func TestTrainJobRunsInAHardenedContainerAndRegistersAModel(t *testing.T) {
 		t.Fatalf("job %+v", done)
 	}
 	s := r.run.spec(0)
-	if s.Image != RFDETRSegImage || !s.GPU || s.Entrypoint != "python" || s.MemoryMiB != 8192 || s.CPUs != 4 {
+	if s.Image != "localhost/gpunode/rfdetr-seg:2" || !s.GPU || s.Entrypoint != "python" || s.MemoryMiB != 8192 || s.CPUs != 4 {
 		t.Errorf("spec %+v", s)
 	}
 	if m, ok := mountOf(s, "/data"); !ok || m.RW || !strings.HasSuffix(m.Host, filepath.Join(r.netra.UserID, "datasets", "stacks-v1")) {
@@ -596,5 +596,108 @@ func TestAbandonedUploadsCountTowardTheUsersSpace(t *testing.T) {
 	}
 	if _, err := r.m.UploadChunk(r.lew, "b", 0, make([]byte, 700), false); err == nil {
 		t.Fatal("a second partial upload passed the user's space")
+	}
+}
+
+// waitReady waits until a deploy answers, so its container has been started.
+func (r *mrig) waitReady(id Identity, taskID string) {
+	r.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !r.waitState(id, taskID, "running").Ready {
+		if time.Now().After(deadline) {
+			r.t.Fatalf("deploy %s never became ready", taskID)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestTrainPicksTheRecipeVersionAndDeploysServeWithIt(t *testing.T) {
+	run := newFakeRunner()
+	r := newMRig(t, testConfig(t), run)
+	r.upload(r.lew, "d")
+	const v1, v2 = "localhost/gpunode/rfdetr-seg:1", "localhost/gpunode/rfdetr-seg:2"
+	for i, c := range []struct {
+		ask, want int
+		image     string
+	}{{0, 2, v2}, {1, 1, v1}, {2, 2, v2}} {
+		j, err := r.m.SubmitTrain(r.lew, TrainRequest{Recipe: "rfdetr-seg", RecipeVersion: c.ask, Dataset: "d", Model: "m"})
+		if err != nil {
+			t.Fatalf("recipe_version %d: %v", c.ask, err)
+		}
+		if got := r.waitState(r.lew, j.ID, "succeeded"); got.RecipeVersion != c.want {
+			t.Errorf("recipe_version %d: job has version %d, want %d", c.ask, got.RecipeVersion, c.want)
+		}
+		if got := run.spec(i).Image; got != c.image {
+			t.Errorf("recipe_version %d trained with %s, want %s", c.ask, got, c.image)
+		}
+	}
+	d, err := r.m.CreateDeploy(r.lew, DeployRequest{Model: "m", Version: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.waitReady(r.lew, d.ID)
+	if got := run.spec(3).Image; got != v1 {
+		t.Errorf("the model trained with recipe version 1 is served with %s, want %s", got, v1)
+	}
+	for _, v := range []int{-1, 3} {
+		if _, err := r.m.SubmitTrain(r.lew, TrainRequest{Recipe: "rfdetr-seg", RecipeVersion: v, Dataset: "d", Model: "m"}); err == nil {
+			t.Errorf("recipe_version %d accepted", v)
+		}
+	}
+}
+
+// State written before recipes had versions: everything in it is version 1.
+func TestModelsFromBeforeRecipeVersionsStillDeployWithVersion1(t *testing.T) {
+	cfg := testConfig(t)
+	run := newFakeRunner()
+	r := newMRig(t, cfg, run)
+	r.upload(r.lew, "d")
+	j, err := r.m.SubmitTrain(r.lew, TrainRequest{Recipe: "rfdetr-seg", RecipeVersion: 1, Dataset: "d", Model: "old"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.waitState(r.lew, j.ID, "succeeded")
+	r.stop()
+	raw, err := os.ReadFile(cfg.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stripped := strings.ReplaceAll(string(raw), `"recipeVersion": 1,`, "")
+	if stripped == string(raw) || strings.Contains(stripped, "recipeVersion") {
+		t.Fatalf("could not turn the state into an old one:\n%s", raw)
+	}
+	if err := os.WriteFile(cfg.StatePath, []byte(stripped), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	if got := r.m.Models(r.lew, "old"); len(got) != 1 || got[0].RecipeVersion != 1 {
+		t.Errorf("models after restart %+v", got)
+	}
+	d, err := r.m.CreateDeploy(r.lew, DeployRequest{Model: "old"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.waitReady(r.lew, d.ID)
+	if got := run.spec(1).Image; got != "localhost/gpunode/rfdetr-seg:1" {
+		t.Errorf("old model served with %s", got)
+	}
+}
+
+// Recipe version 1 knows no partial labels and would train them as background.
+func TestPartialLabelsNeedRecipeVersion2(t *testing.T) {
+	r := newMRig(t, testConfig(t), newFakeRunner())
+	b, err := os.ReadFile(writeZip(t, cocoWith(`{"images":[{"id":1,"file_name":"a.jpg","width":8,"height":6,"not_exhaustive_category_ids":[4]}],`+
+		partialCats+`,"annotations":[]}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.m.UploadChunk(r.lew, "part", 0, b, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.m.SubmitTrain(r.lew, TrainRequest{Recipe: "rfdetr-seg", RecipeVersion: 1, Dataset: "part", Model: "m"}); err == nil || !strings.Contains(err.Error(), "recipe_version 2") {
+		t.Errorf("version 1 on partial labels: %v", err)
+	}
+	if _, err := r.m.SubmitTrain(r.lew, TrainRequest{Recipe: "rfdetr-seg", Dataset: "part", Model: "m"}); err != nil {
+		t.Errorf("latest version on partial labels: %v", err)
 	}
 }
