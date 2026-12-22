@@ -8,7 +8,10 @@
 // operation. <state>/merge-repos.json, written by the admin, lists which
 // repositories may be merged at all:
 //
-//	{"<repo folder name>": {"project": "group/name", "target": "develop"}}
+//	{"<repo folder name>": {"project": "group/name", "target": "develop", "rooms": ["gon"]}}
+//
+// rooms are the only rooms whose folder of that name may be merged: a folder
+// name alone is anyone's to take.
 package world
 
 import (
@@ -113,8 +116,9 @@ type adminActionRequest struct {
 }
 
 type mergeRepo struct {
-	Project string `json:"project"`
-	Target  string `json:"target"`
+	Project string   `json:"project"`
+	Target  string   `json:"target"`
+	Rooms   []string `json:"rooms"`
 }
 
 type adminActionStore struct {
@@ -125,9 +129,10 @@ type adminActionStore struct {
 
 func actionRefused(msg string) error { return &APIError{400, "AIAGENT_ACTION_NOT_ELIGIBLE", msg} }
 
-// allowedRepo looks repo's folder name up in the admin's merge-repos.json.
+// allowedRepo looks repo's folder name up in the admin's merge-repos.json,
+// for one of the rooms listed for it.
 // Anything unreadable or malformed allows nothing.
-func (st *adminActionStore) allowedRepo(repo string) (mergeRepo, error) {
+func (st *adminActionStore) allowedRepo(room, repo string) (mergeRepo, error) {
 	var repos map[string]mergeRepo
 	b, err := os.ReadFile(filepath.Join(st.dir, mergeReposFile))
 	if err == nil {
@@ -137,8 +142,8 @@ func (st *adminActionStore) allowedRepo(repo string) (mergeRepo, error) {
 		log.Printf("admin actions: %s: %v", mergeReposFile, err)
 	}
 	r, ok := repos[filepath.Base(repo)]
-	if !ok || !gitlabProjectRE.MatchString(r.Project) || !validBranch(r.Target) {
-		return mergeRepo{}, actionRefused("repo นี้ไม่อยู่ในรายการที่อนุญาตให้ merge (" + mergeReposFile + ")")
+	if !ok || !slices.Contains(r.Rooms, room) || !gitlabProjectRE.MatchString(r.Project) || !validBranch(r.Target) {
+		return mergeRepo{}, actionRefused("repo นี้ไม่อยู่ในรายการที่อนุญาตให้ห้องนี้ merge (" + mergeReposFile + ")")
 	}
 	return r, nil
 }
@@ -234,7 +239,7 @@ func (st *adminActionStore) add(req adminActionRequest) (AdminAction, error) {
 	if !filepath.IsAbs(req.Repo) || len(req.Repo) > adminActionRepoMax || (req.Base != "" && !actionCommitRE.MatchString(req.Base)) {
 		return out, actionRefused("ข้อมูล repo ของหน้าตรวจไม่ถูกต้อง")
 	}
-	repo, err := st.allowedRepo(req.Repo)
+	repo, err := st.allowedRepo(req.Room, req.Repo)
 	if err != nil {
 		return out, err
 	}

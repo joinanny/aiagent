@@ -51,7 +51,7 @@ func actionEnv(t *testing.T) (e *env, admin, user string, room *actionRoom, o *O
 	if _, user, err = e.store.AddUser("room-a", "room-a"); err != nil {
 		t.Fatal(err)
 	}
-	writeMergeRepos(t, e.store.dir, `{"aiagent":{"project":"team/aiagent","target":"develop"}}`)
+	writeMergeRepos(t, e.store.dir, testMergeRepos)
 	room = &actionRoom{reviews: []Review{roomReview(actionReview, "feat/x")}, status: 200}
 	room.serve(t, o, "room-a")
 	return e, admin, user, room, o
@@ -128,7 +128,7 @@ func TestEveryKindOfAdminAndWayOfPassingMakesTheRequest(t *testing.T) {
 	})
 	t.Run("admin-duty account", func(t *testing.T) {
 		e, root, boss, _, _, _ := roomAdminEnv(t)
-		writeMergeRepos(t, e.store.dir, `{"aiagent":{"project":"team/aiagent","target":"develop"}}`)
+		writeMergeRepos(t, e.store.dir, testMergeRepos)
 		o := e.svc.OSUsers
 		(&actionRoom{status: 200}).serve(t, o, "boss")
 		(&actionRoom{status: 200, reviews: []Review{roomReview(actionReview, "feat/x")}}).serve(t, o, "vibe")
@@ -352,7 +352,7 @@ func TestAdminPhoneAndAdminDutyApprove(t *testing.T) {
 
 	// an admin-duty account is answered by the main service, not by its room
 	d, _, boss, _, _, _ := roomAdminEnv(t)
-	writeMergeRepos(t, d.store.dir, `{"aiagent":{"project":"team/aiagent","target":"develop"}}`)
+	writeMergeRepos(t, d.store.dir, testMergeRepos)
 	c := mustAdd(t, d.svc.actions, actionRequest("vibe", 3, "feat/c"))
 	if code, list := listedActions(t, d, boss); code != 200 || len(list) != 1 {
 		t.Fatalf("boss list = %d %+v", code, list)

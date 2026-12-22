@@ -13,10 +13,12 @@ import (
 
 const actionCommit = "0123456789abcdef0123456789abcdef01234567"
 
+const testMergeRepos = `{"aiagent":{"project":"team/aiagent","target":"develop","rooms":["room-a","room-b","room-c","room-0","room-1","room-2","room-3","room-4","room-5","room-6","room-7","room-8","room-9","room-x","vibe"]}}`
+
 func actionStore(t *testing.T) (*adminActionStore, *time.Time) {
 	t.Helper()
 	dir := t.TempDir()
-	writeMergeRepos(t, dir, `{"aiagent":{"project":"team/aiagent","target":"develop"}}`)
+	writeMergeRepos(t, dir, testMergeRepos)
 	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 	return &adminActionStore{dir: dir, now: func() time.Time { return now }}, &now
 }
@@ -108,7 +110,9 @@ func TestAdminActionRefusesWhatMayNotBeMerged(t *testing.T) {
 		t.Fatalf("list = %+v", list)
 	}
 	// no allowlist, or one that is not readable JSON: nothing is allowed
-	for _, cfg := range []string{"", "not json", `{"aiagent":{"project":"team/aiagent","target":"a b"}}`, `{"aiagent":{"project":"x y; rm","target":"main"}}`} {
+	for _, cfg := range []string{"", "not json", `{"aiagent":{"project":"team/aiagent","target":"a b","rooms":["room-a"]}}`, `{"aiagent":{"project":"x y; rm","target":"main","rooms":["room-a"]}}`,
+		`{"aiagent":{"project":"team/aiagent","target":"develop"}}`, `{"aiagent":{"project":"team/aiagent","target":"develop","rooms":[]}}`,
+		`{"aiagent":{"project":"team/aiagent","target":"develop","rooms":["room-b"]}}`, `{"aiagent":{"project":"team/aiagent","target":"develop","rooms":"room-a"}}`} {
 		writeMergeRepos(t, st.dir, cfg)
 		if _, err := st.add(actionRequest("room-a", 1, "feat/x")); apiStatus(err) != 400 {
 			t.Errorf("merge-repos %q: %v", cfg, err)
