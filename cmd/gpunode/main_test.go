@@ -3,6 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -102,5 +106,60 @@ func TestDatasetRootFlagRepeats(t *testing.T) {
 	}
 	if len(r) != 2 || r[1] != "/b" {
 		t.Fatalf("roots %v", r)
+	}
+}
+
+func writePNG(t *testing.T, p string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDatasetConvertYOLO(t *testing.T) {
+	src := t.TempDir()
+	files := map[string]string{
+		"data.yaml":          "train: images/train\nval: images/val\nnames: [flame, smoke]\n",
+		"labels/train/a.txt": "1 0 0 1 0 1 1\nbad line\n",
+		"labels/val/b.txt":   "0 0 0 1 0 1 1\n",
+	}
+	for name, body := range files {
+		p := filepath.Join(src, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writePNG(t, filepath.Join(src, "images/train/a.png"))
+	writePNG(t, filepath.Join(src, "images/val/b.png"))
+	state, dst := t.TempDir(), filepath.Join(t.TempDir(), "coco")
+
+	var out bytes.Buffer
+	err := run(context.Background(), []string{"dataset", "convert-yolo", "--state", state, "--src", src, "--dst", dst, "--box-lines", "rect"}, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"flame, smoke", "train: 1 images, 1 annotations", "valid: 1 images, 1 annotations", "bad lines 1", "labels/train/a.txt:2"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output %q lacks %q", out.String(), want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dst, "train", "_annotations.coco.json")); err != nil {
+		t.Error(err)
+	}
+	if es, _ := os.ReadDir(state); len(es) != 0 {
+		t.Errorf("convert-yolo touched the state dir: %v", es)
+	}
+	if err := run(context.Background(), []string{"dataset", "convert-yolo", "--src", src}, &out); err == nil {
+		t.Error("convert-yolo without --dst succeeded")
 	}
 }
