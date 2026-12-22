@@ -56,6 +56,10 @@ const usage = `aiagent — a village view of the AI coding agents running on thi
   aiagent statusline        Claude Code status line command; also records plan usage
   aiagent adopt PARENT CHILD... | --release CHILD...
                             put sessions under another session (audited)
+  aiagent admin-action done ID --mr N --commit SHA --uat pending|na
+  aiagent admin-action failed ID --code push|mr|pipeline|merge|other
+                            the admin session reports how an approved merge
+                            request ended (audited; it cannot approve one)
   aiagent records list | create | status | evidence | metrics
                             the task and evidence records shown on the
                             Dashboard, written on this machine (no token, no network;
@@ -153,6 +157,8 @@ func main() {
 		adoptCmd(os.Args[2:])
 	case "records":
 		recordsCmd(os.Args[2:])
+	case "admin-action":
+		adminActionCmd(os.Args[2:])
 	case "research":
 		researchCmd(os.Args[2:])
 	case "trust-roots":
