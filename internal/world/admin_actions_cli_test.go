@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/joinanny/aiagent/internal/audit"
 )
@@ -76,6 +77,18 @@ func TestAdminActionCLIOnlyReportsOnSentActions(t *testing.T) {
 	if _, err := run("failed", b.ID, "--code", "pipeline"); err != nil {
 		t.Fatal(err)
 	}
+	// a send the service gave up on may have arrived, and a failed one may get
+	// through by hand: the later "done" counts, and the room is told again
+	c := sent(3)
+	if err := st.edit(c.ID, func(r *AdminAction) {
+		now := time.Now()
+		r.Status, r.FailCode, r.RoomNotifiedAt = actionFailed, failSendUncertain, &now
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run("done", c.ID, "--mr", "8", "--commit", actionCommit, "--uat", "na"); err != nil || out != c.ID+"\tdone\n" {
+		t.Fatalf("done after a failure = %q %v", out, err)
+	}
 	list, _ := st.list()
 	got := map[string]AdminAction{}
 	for _, r := range list {
@@ -83,6 +96,9 @@ func TestAdminActionCLIOnlyReportsOnSentActions(t *testing.T) {
 	}
 	if r := got[a.ID]; r.MRIID != 7 || r.MergeCommit != actionCommit || r.UAT != "pending" || r.ResultAt == nil {
 		t.Fatalf("done record = %+v", r)
+	}
+	if r := got[c.ID]; r.FailCode != "" || r.RoomNotifiedAt != nil {
+		t.Fatalf("done after a failure kept %+v", r)
 	}
 	if r := got[b.ID]; r.Status != "failed" || r.FailCode != "pipeline" || r.ResultAt == nil {
 		t.Fatalf("failed record = %+v", r)

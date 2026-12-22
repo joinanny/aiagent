@@ -573,8 +573,10 @@ async function loadAdminActions () {
 function adminActionButtons (a, userRole) {
   if (userRole) return []
   if (a.status === 'pending') return ['approve', 'reject']
-  // an approved one is sent by the service itself; only a failed one needs a person
-  return a.status === 'failed' ? ['retry'] : []
+  // an approved one is sent by the service itself; a failed one, or a sent one
+  // never reported, needs a person
+  if (a.status === 'approved') return ['close']
+  return a.status === 'failed' || a.status === 'sent' ? ['retry', 'close'] : []
 }
 function adminActionCard (a) {
   const words = {
@@ -591,7 +593,9 @@ function adminActionCard (a) {
     reloadReviews()
   })
   st.rejectDraft = st.rejectDraft || {}
-  const why = h('textarea', { rows: 2, placeholder: tr('เหตุผลที่ไม่อนุมัติ'), 'aria-label': tr('เหตุผลที่ไม่อนุมัติ'), oninput: e => { st.rejectDraft[a.id] = e.currentTarget.value } })
+  const refuse = buttons.find(b => b === 'reject' || b === 'close')
+  const whyLabel = refuse === 'close' ? tr('เหตุผลที่ปิดรายการ') : tr('เหตุผลที่ไม่อนุมัติ')
+  const why = h('textarea', { rows: 2, placeholder: whyLabel, 'aria-label': whyLabel, oninput: e => { st.rejectDraft[a.id] = e.currentTarget.value } })
   why.value = st.rejectDraft[a.id] || ''
   const row = (k, v) => v ? [h('dt', null, k), h('dd', { class: 'mono' }, v)] : null
   card = h('div', { class: 'actionCard ' + a.status },
@@ -601,13 +605,13 @@ function adminActionCard (a) {
       row('MR', a.mrIid ? '!' + a.mrIid : ''), row('merge', a.mergeCommit), row('UAT', a.uat !== 'na' ? a.uat : ''), row('error', a.failCode)),
     a.reason ? h('p', null, a.reason) : null,
     a.status === 'approved' && a.waiting ? h('p', null, serverText(a.waiting)) : null,
-    buttons.includes('reject') ? why : null,
+    refuse ? why : null,
     buttons.length ? h('div', { class: 'actionBtns' },
       buttons.includes('approve') ? h('button', { type: 'button', class: 'pri', onclick: () => answer('/approve', { commit: a.commit }) }, tr('อนุมัติ MR')) : null,
-      buttons.includes('reject') ? h('button', { type: 'button', class: 'warn', onclick: () => {
+      refuse ? h('button', { type: 'button', class: 'warn', onclick: () => {
         if (!why.value.trim()) { why.focus(); toast(tr('ใส่เหตุผลก่อน'), true); return }
         answer('/reject', { reason: why.value.trim() })
-      } }, tr('ไม่อนุมัติ')) : null,
+      } }, refuse === 'close' ? tr('ปิดรายการ') : tr('ไม่อนุมัติ')) : null,
       buttons.includes('retry') ? h('button', { type: 'button', class: 'ghost', onclick: async () => {
         if (!await confirmBox(tr('ส่งคำสั่งอีกครั้ง?'), tr('admin session อาจได้รับคำสั่งเดิมไปแล้ว คำสั่งรอบใหม่จะบอกให้ตรวจ branch, MR และการ merge ที่มีอยู่ก่อนทำ'), a.project + ' · ' + a.branch + ' · ' + a.commit, tr('ส่งอีกครั้ง'))) return
         answer('/retry', {})

@@ -207,7 +207,9 @@ trusted on its own.
 - **The admin session** is the single live, idle Claude Code session of the
   main service that the admin pinned. It gets a fixed template of checked
   fields; never a title, summary, session name or path a room wrote. A send that
-  may have typed something is never repeated by the service.
+  may have typed something is never repeated by the service: the admin sends it
+  again (the text then says to look for an existing branch, MR or merge first) or
+  closes the request with a reason.
 - **Left to trust:** the branch name is readable text; the merge request's
   number, merge commit and UAT state are what the admin session reports
   (`aiagent admin-action`, anyone who may write the state directory) and are

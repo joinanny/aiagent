@@ -349,24 +349,31 @@ func (st *adminActionStore) approve(id, commit, by string) (AdminAction, error) 
 	})
 }
 
+// reject refuses a waiting request, or closes one that was approved but will
+// not be finished: the admin did it by hand, or its session never reported.
 func (st *adminActionStore) reject(id, reason, by string) (AdminAction, error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" || utf8.RuneCountInString(reason) > adminActionReasonMax {
 		return AdminAction{}, ErrBadRequest("ต้องใส่เหตุผล ไม่เกิน 500 ตัวอักษร")
 	}
-	return st.change(id, []string{actionPending}, func(a *AdminAction, now time.Time) error {
+	return st.change(id, []string{actionPending, actionApproved, actionSent, actionFailed}, func(a *AdminAction, now time.Time) error {
 		a.Status, a.Reason, a.DecidedAt, a.DecidedBy = actionRejected, Redact(reason), &now, by
+		a.Waiting, a.ResultAt, a.RoomNotifiedAt = "", nil, nil
 		return nil
 	})
 }
 
-// retry puts a record that was not sent, or failed, back to approved. The
-// approval itself stands.
+// retry puts a record that was not sent, failed, or was sent and never
+// reported back to approved. The approval itself stands.
 func (st *adminActionStore) retry(id string) (AdminAction, error) {
-	return st.move(id, actionApproved, []string{actionApproved, actionFailed}, func(a *AdminAction) {
-		if a.Status == actionFailed {
+	return st.change(id, []string{actionApproved, actionSent, actionFailed}, func(a *AdminAction, _ time.Time) error {
+		if a.Status == actionSent && a.MessageID == "" {
+			return ErrConflict("กำลังส่งให้ session admin อยู่ รอสักครู่")
+		}
+		if a.Status != actionApproved {
 			a.Retries++
 		}
-		a.SentAt, a.MessageID, a.AdminSessionID, a.FailCode, a.ResultAt, a.RoomNotifiedAt = nil, "", "", "", nil, nil
+		a.Status, a.SentAt, a.MessageID, a.AdminSessionID, a.FailCode, a.ResultAt, a.RoomNotifiedAt = actionApproved, nil, "", "", "", nil, nil
+		return nil
 	})
 }

@@ -15,7 +15,7 @@ func TestAdminActionButtonsFollowStatusAndRole(t *testing.T) {
 	runChipJSWith(t, "", []string{"adminActionButtons"}, `console.log(JSON.stringify(
 	  ['pending', 'approved', 'sent', 'done', 'failed', 'rejected', 'superseded'].map(status => adminActionButtons({ status }, false).join(','))
 	    .concat(adminActionButtons({ status: 'pending' }, true).join(','))))`, &got)
-	want := []string{"approve,reject", "", "", "", "retry", "", "", ""}
+	want := []string{"approve,reject", "close", "retry,close", "", "retry,close", "", "", ""}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("adminActionButtons = %q, want %q", got, want)
 	}
@@ -54,7 +54,7 @@ func TestAdminActionWordsAreTranslated(t *testing.T) {
 		src := readWebFile(t, f)
 		for _, key := range []string{
 			"คำขอให้ admin ทำต่อ", "อนุมัติ MR", "ไม่อนุมัติ", "เหตุผลที่ไม่อนุมัติ", "รออนุมัติ MR", "อนุมัติแล้ว รอส่งให้ admin",
-			"ส่งให้ session admin แล้ว", "ไม่อนุมัติแล้ว", "สร้างรายการรออนุมัติ MR แล้ว", "review ผ่านแล้ว แต่ไม่มีรายการ MR: ", "ส่งคำสั่งอีกครั้ง?",
+			"ส่งให้ session admin แล้ว", "ไม่อนุมัติแล้ว", "สร้างรายการรออนุมัติ MR แล้ว", "review ผ่านแล้ว แต่ไม่มีรายการ MR: ", "ส่งคำสั่งอีกครั้ง?", "ปิดรายการ", "เหตุผลที่ปิดรายการ", "กำลังส่งให้ session admin อยู่ รอสักครู่",
 			// the server's reasons, translated whole (serverText)
 			"อ่านหน้าตรวจจากห้องไม่ได้", "หน้านี้ถูกตอบไปก่อนแล้ว", "หน้านี้ไม่ได้ผูกกับ commit (agent ส่งโดยไม่มี --repo)",
 			"commit บนจอไม่ตรงกับของหน้าตรวจ", "repo นี้ไม่อยู่ในรายการที่อนุญาตให้ห้องนี้ merge (merge-repos.json)",

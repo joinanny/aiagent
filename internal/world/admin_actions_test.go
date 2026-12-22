@@ -136,9 +136,6 @@ func TestAdminActionStateMachine(t *testing.T) {
 	if _, err := st.approve(a.ID, actionCommit, "admin"); apiStatus(err) != 409 {
 		t.Fatalf("second approve: %v", err)
 	}
-	if _, err := st.reject(a.ID, "no", "admin"); apiStatus(err) != 409 {
-		t.Fatalf("reject after approve: %v", err)
-	}
 	if got, err = st.retry(a.ID); err != nil || got.Status != "approved" {
 		t.Fatalf("retry of approved = %+v %v", got, err)
 	}
@@ -272,5 +269,47 @@ func TestAdminActionConcurrentAddsAllLand(t *testing.T) {
 	wg.Wait()
 	if list, _ := st.list(); len(list) != 10 {
 		t.Fatalf("len = %d", len(list))
+	}
+}
+
+// A sent request whose admin session never reports would stay open for good:
+// the admin sends it again, or closes it.
+func TestAdminActionSentAndForgottenCanBeRetriedOrClosed(t *testing.T) {
+	st, _ := actionStore(t)
+	sent := func(n int, message string) AdminAction {
+		a := mustAdd(t, st, actionRequest("room-a", n, "feat/s"+strings.Repeat("x", n)))
+		if _, err := st.approve(a.ID, actionCommit, "admin"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.move(a.ID, actionSent, []string{actionApproved}, func(r *AdminAction) { r.MessageID = message }); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	typing := sent(1, "")
+	if _, err := st.retry(typing.ID); apiStatus(err) != 409 {
+		t.Fatalf("retry while it is being typed: %v", err)
+	}
+	a := sent(2, "m1")
+	if got, err := st.retry(a.ID); err != nil || got.Status != "approved" || got.Retries != 1 || got.MessageID != "" {
+		t.Fatalf("retry of sent = %+v %v", got, err)
+	}
+	if got, err := st.reject(a.ID, "ทำเองแล้ว", "admin"); err != nil || got.Status != "rejected" {
+		t.Fatalf("close of approved = %+v %v", got, err)
+	}
+	b := sent(3, "m2")
+	if got, err := st.reject(b.ID, "ไม่ต้องแล้ว", "admin"); err != nil || got.Status != "rejected" {
+		t.Fatalf("close of sent = %+v %v", got, err)
+	}
+	c := sent(4, "m3")
+	told := time.Now()
+	if _, err := st.move(c.ID, actionFailed, []string{actionSent}, func(r *AdminAction) { r.FailCode, r.RoomNotifiedAt = "push", &told }); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.reject(c.ID, "ปิด", "admin"); err != nil || got.Status != "rejected" || got.RoomNotifiedAt != nil {
+		t.Fatalf("close of failed = %+v %v; the room must hear of it", got, err)
+	}
+	if _, err := st.reject(c.ID, "อีกครั้ง", "admin"); apiStatus(err) != 409 {
+		t.Fatalf("closed twice: %v", err)
 	}
 }

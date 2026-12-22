@@ -2,8 +2,9 @@
 //
 // `aiagent admin-action`: the admin session reports how an approved action
 // ended. It works on the state directory, like `aiagent records`: who may
-// write it may report. It only moves a sent action to done or failed; there
-// is no approving here. The values are what the session says: nothing is
+// write it may report. It only moves a sent action to done or failed, and a
+// failed one to done (a send given up on may have arrived); there is no
+// approving here. The values are what the session says: nothing is
 // checked against GitLab.
 package world
 
@@ -47,6 +48,7 @@ func RunAdminAction(args []string, stdout io.Writer, dir string, lg *audit.Logge
 	}
 	st := &adminActionStore{dir: dir, now: time.Now}
 	var rpc, to string
+	from := []string{actionSent}
 	var set func(*AdminAction)
 	now := time.Now().UTC()
 	switch sub {
@@ -55,7 +57,11 @@ func RunAdminAction(args []string, stdout io.Writer, dir string, lg *audit.Logge
 			return usage
 		}
 		rpc, to = "aiagent.adminActionDone", actionDone
-		set = func(a *AdminAction) { a.MRIID, a.MergeCommit, a.UAT, a.ResultAt = *mr, *commit, *uat, &now }
+		from = append(from, actionFailed)
+		set = func(a *AdminAction) {
+			a.MRIID, a.MergeCommit, a.UAT, a.ResultAt = *mr, *commit, *uat, &now
+			a.FailCode, a.RoomNotifiedAt = "", nil // a room told of the failure hears of this too
+		}
 	case "failed":
 		if !slices.Contains(actionFailCodes, *code) || *mr != 0 || *commit != "" || *uat != "" {
 			return usage
@@ -69,7 +75,7 @@ func RunAdminAction(args []string, stdout io.Writer, dir string, lg *audit.Logge
 	if err := lg.Write(audit.Record{Event: "intent", RPC: rpc, AdminSub: actor, ParamsHash: ph}); err != nil {
 		return fmt.Errorf("audit log unavailable, nothing written: %w", err)
 	}
-	a, err := st.move(id, to, []string{actionSent}, set)
+	a, err := st.move(id, to, from, set)
 	rec := audit.Record{Event: "result", RPC: rpc, AdminSub: actor, ParamsHash: ph, Result: "ok"}
 	if err != nil {
 		rec.Result, rec.Err = "error", err.Error()
