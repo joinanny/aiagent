@@ -50,6 +50,7 @@ const (
 	adminActionRoomPending = 20
 	adminActionReasonMax   = 500
 	adminActionBranchMax   = 80
+	adminActionRepoMax     = 1024
 	adminActionKeep        = 30 * 24 * time.Hour
 )
 
@@ -136,7 +137,7 @@ func (st *adminActionStore) allowedRepo(repo string) (mergeRepo, error) {
 		log.Printf("admin actions: %s: %v", mergeReposFile, err)
 	}
 	r, ok := repos[filepath.Base(repo)]
-	if repo == "" || !ok || !gitlabProjectRE.MatchString(r.Project) || !validBranch(r.Target) {
+	if !ok || !gitlabProjectRE.MatchString(r.Project) || !validBranch(r.Target) {
 		return mergeRepo{}, actionRefused("repo นี้ไม่อยู่ในรายการที่อนุญาตให้ merge (" + mergeReposFile + ")")
 	}
 	return r, nil
@@ -228,6 +229,10 @@ func (st *adminActionStore) add(req adminActionRequest) (AdminAction, error) {
 	}
 	if !validBranch(req.Branch) || !actionBranchRE.MatchString(req.Branch) || len(req.Branch) > adminActionBranchMax {
 		return out, actionRefused("branch ต้องขึ้นต้นด้วย feat/ fix/ chore/ hotfix/ refactor/ docs/ และยาวไม่เกิน 80 ตัว")
+	}
+	// the room writes these: keep only what has the shape it claims
+	if !filepath.IsAbs(req.Repo) || len(req.Repo) > adminActionRepoMax || (req.Base != "" && !actionCommitRE.MatchString(req.Base)) {
+		return out, actionRefused("ข้อมูล repo ของหน้าตรวจไม่ถูกต้อง")
 	}
 	repo, err := st.allowedRepo(req.Repo)
 	if err != nil {

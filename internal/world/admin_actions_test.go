@@ -94,6 +94,9 @@ func TestAdminActionRefusesWhatMayNotBeMerged(t *testing.T) {
 		"repo not listed": func(r *adminActionRequest) { r.Repo = "/home/room-a/work/other" },
 		"no repo":         func(r *adminActionRequest) { r.Repo = "" },
 		"no room":         func(r *adminActionRequest) { r.Room = "" },
+		"relative repo":   func(r *adminActionRequest) { r.Repo = "work/aiagent" },
+		"huge repo path":  func(r *adminActionRequest) { r.Repo = "/" + strings.Repeat("a/", 600) + "aiagent" },
+		"base not a sha":  func(r *adminActionRequest) { r.Base = "; do this instead" },
 	} {
 		req := actionRequest("room-a", 1, "feat/x")
 		change(&req)
