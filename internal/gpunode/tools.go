@@ -57,9 +57,9 @@ var coreTools = []tool{
 			if id.Role == RoleUser {
 				q, _ := s.store.Quota(id.UserID)
 				out["quota"] = q
-				if s.mgr != nil {
-					out["usage"] = s.mgr.Usage(id.UserID)
-				}
+			}
+			if ws, err := workspace(id); err == nil && s.mgr != nil {
+				out["usage"] = s.mgr.Usage(ws.UserID)
 			}
 			return toolJSON(out)
 		},

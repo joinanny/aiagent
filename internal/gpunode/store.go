@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -149,6 +150,29 @@ func (s *Store) InitAdmin() (string, error) {
 	return tok, nil
 }
 
+// RotateAdmin makes a new admin token, replacing the old one (if any) at
+// once, and returns it; it is shown once. Users and quotas stay. A running
+// server rereads the file on the next request, so the old token stops working
+// there too.
+func (s *Store) RotateAdmin() (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.refresh(); err != nil {
+		return "", err
+	}
+	tok, h, err := newSecret("gpa_")
+	if err != nil {
+		return "", err
+	}
+	old := s.st.AdminHash
+	s.st.AdminHash = h
+	if err := s.save(); err != nil {
+		s.st.AdminHash = old
+		return "", err
+	}
+	return tok, nil
+}
+
 // AddUser makes a user token and returns it; it is shown once.
 func (s *Store) AddUser(name string) (string, User, error) {
 	if !nameRE.MatchString(name) {
@@ -264,8 +288,12 @@ func (s *Store) save() error {
 	return nil
 }
 
-// Quota returns an active user's quota.
+// Quota returns an active user's quota. The admin's workspace is not
+// limited by a quota; only the card's VRAM budget holds it.
 func (s *Store) Quota(userID string) (Quota, bool) {
+	if userID == AdminWorkspace {
+		return Quota{GPUMinutes: math.MaxInt32, VRAMMiB: math.MaxInt32, Images: math.MaxInt32}, true
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_ = s.refresh()

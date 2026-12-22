@@ -1,11 +1,12 @@
 // Command gpunode shares one GPU box with a small team over MCP.
 //
 //	gpunode init                     make the admin token (shown once)
+//	gpunode admin rotate             replace the admin token (new one shown once)
 //	gpunode user add <name>          make a gpu_ token (shown once)
 //	gpunode user list
 //	gpunode user revoke <id>
 //	gpunode quota set [--gpu-min N] [--vram-mib N] [--images N] <id|name>
-//	gpunode serve [--addr 127.0.0.1:8790] [--reserve-mib 3072] [--disk-path /mnt/c]
+//	gpunode serve [--addr 127.0.0.1:8790] [--reserve-mib 3072] [--disk-path /mnt/c] [--dataset-root DIR]...
 //
 // serve listens on loopback only; the team reaches it through cloudflared.
 // See docs/GPUNODE.md.
@@ -22,6 +23,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -38,7 +40,7 @@ func main() {
 	}
 }
 
-const usage = "usage: gpunode init | user add <name> | user list | user revoke <id> | quota set [--gpu-min N] [--vram-mib N] [--images N] <user> | serve [--addr 127.0.0.1:8790]"
+const usage = "usage: gpunode init | admin rotate | user add <name> | user list | user revoke <id> | quota set [--gpu-min N] [--vram-mib N] [--images N] <user> | serve [--addr 127.0.0.1:8790]"
 
 func defaultStateDir() string {
 	if d := os.Getenv("XDG_STATE_HOME"); d != "" {
@@ -56,6 +58,12 @@ func defaultSMI() string {
 	return "nvidia-smi"
 }
 
+// roots collects a repeatable --dataset-root flag.
+type roots []string
+
+func (r *roots) String() string     { return strings.Join(*r, ",") }
+func (r *roots) Set(v string) error { *r = append(*r, v); return nil }
+
 func openStore(dir string) (*gpunode.Store, error) {
 	return gpunode.OpenStore(filepath.Join(dir, "tokens.json"))
 }
@@ -65,7 +73,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New(usage)
 	}
 	cmd, rest := args[0], args[1:]
-	if cmd == "user" || cmd == "quota" {
+	if cmd == "user" || cmd == "quota" || cmd == "admin" {
 		if len(rest) == 0 {
 			return errors.New(usage)
 		}
@@ -85,6 +93,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	diskMin := fs.Int("disk-min-gb", 50, "free space needed at --disk-path for uploads")
 	memMiB := fs.Int("container-mem-mib", 12288, "RAM per container")
 	cpus := fs.Int("container-cpus", 8, "CPUs per container")
+	var dataRoots roots
+	fs.Var(&dataRoots, "dataset-root", "directory under which the admin may register server datasets (repeatable)")
 	if err := fs.Parse(rest); err != nil {
 		return err
 	}
@@ -100,6 +110,15 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, "admin token (shown once, only its SHA-256 is stored):\n%s\n", tok)
+	case "admin rotate":
+		if fs.NArg() != 0 {
+			return errors.New("usage: gpunode admin rotate")
+		}
+		tok, err := st.RotateAdmin()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "new admin token (shown once; the old one no longer works):\n%s\n", tok)
 	case "user add":
 		if fs.NArg() != 1 {
 			return errors.New("usage: gpunode user add <name>")
@@ -161,6 +180,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			CPUs:         *cpus,
 			DiskPath:     *diskPath,
 			DiskMinBytes: uint64(*diskMin) << 30,
+			DatasetRoots: dataRoots,
 		}
 		gpunode.DefaultLimits(&cfg)
 		mgr, err := gpunode.NewManager(cfg, st, gpu, gpunode.Podman{Path: *podman})

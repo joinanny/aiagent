@@ -13,12 +13,13 @@ and the LLM token cap are not built yet; the admin sets quotas directly.
 
 | Token | Prefix | Can |
 |---|---|---|
-| admin (the owner) | `gpa_` | everything, including `user_create`, `user_list`, `user_revoke` |
+| admin (the owner) | `gpa_` | everything, including `user_create`, `user_list`, `user_revoke`, `dataset_register` |
 | user | `gpu_` | `node_status`, `my_usage`, and datasets, training, models and deploys in their own workspace |
 
 The admin also has `quota_set` and `user_pause`, and sees, cancels and stops
-every user's jobs and deploys. The admin token has no workspace of its own: to
-train, use a user token.
+every user's jobs and deploys. The admin also has a workspace of its own
+(`work/admin/`) with the same tools as a user, held only by the card's VRAM
+budget, not by a quota. Only the admin may register server datasets (below).
 
 A user never sees admin tools in `tools/list`, and calling one by name is a
 JSON-RPC error. Tokens are shown once; only their SHA-256 is stored, in
@@ -33,6 +34,11 @@ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o gpunode ./cmd/gpunod
 install -D -m 755 gpunode ~/.local/bin/gpunode
 umask 077; gpunode init > ~/gpunode-admin-token.txt   # read it, store it, delete the file
 ```
+
+Lost the admin token? `gpunode admin rotate` prints a new one once and the
+old one stops working at once, also on a running `serve` (it rereads
+`tokens.json` on every request). Users and quotas stay. Like `init`, redirect
+it to a 0600 file or read it off the terminal.
 
 `gpunode serve` listens on loopback only (default `127.0.0.1:8790`) and
 refuses any other address. Run it as a systemd user unit with
@@ -49,7 +55,39 @@ podman build -t localhost/gpunode/rfdetr-seg:1 packaging/gpunode/rfdetr-seg
 `serve` flags worth knowing: `--reserve-mib 3072` (VRAM kept for Kokoro, the
 flare node and Windows; the rest is the scheduler's budget), `--disk-path
 /mnt/c --disk-min-gb 50` (uploads are refused when C: runs low, since the WSL
-disk lives there), `--container-mem-mib 12288 --container-cpus 8`.
+disk lives there), `--container-mem-mib 12288 --container-cpus 8`,
+`--dataset-root DIR` (repeatable; see server datasets).
+
+## Server datasets (admin only)
+
+A dataset already on the box (tens of GB, too big for `dataset_upload`) can be
+used without copying. Start `serve` with one `--dataset-root` per directory
+the admin may register from, e.g. `--dataset-root /home/aiagent/data/node/files`.
+Each root is resolved through its symlinks at start; a missing root stops
+`serve`. Then, with the admin token:
+
+```json
+{"name":"dataset_register","arguments":{"name":"flare-coco-big","path":"/home/aiagent/data/node/files/flare/coco"}}
+```
+
+- The path must be absolute and, after every symlink is resolved, a directory
+  inside a root (the root itself is allowed). `..` and symlinks that lead out
+  are refused, as are paths with `:` or `,` (podman cannot mount them).
+- It must have the layout the `rfdetr-seg` recipe reads: `train/` and `valid/`,
+  each with `_annotations.coco.json` with categories (`test/` optional). The
+  annotations are read through `os.Root`. Only the annotation files are
+  checked, not every image. A YOLO layout (`data.yaml`, `images/`, `labels/`)
+  is refused.
+- It becomes a dataset of the admin's workspace: `dataset_list` shows its
+  `path`, and `train_submit` with the admin token uses it. The job mounts the
+  directory read-only at `/data`; nothing is copied. The path is resolved
+  again at submit and when the job starts; if it no longer resolves to the
+  same place inside a root, the job is refused or fails.
+- `dataset_delete` only unregisters it; gpunode never deletes files there.
+- Users never see `dataset_register` in `tools/list`, get a JSON-RPC error if
+  they call it, and cannot see or train on the admin's datasets. There is no
+  way to hand a server dataset to a user: models trained on it are the
+  admin's.
 
 ## Add a teammate
 
@@ -145,7 +183,7 @@ like anyone's. There is no Netra code in gpunode.
 
 `~/.local/state/gpunode/`: `tokens.json` (users, quotas), `state.json` (jobs,
 deploys, models, datasets, usage; written only by `serve`), `work/<user id>/`
-with `datasets/<name>/`, `uploads/`, `jobs/<id>/{log.txt,out/}` (`out/model.pth`,
+(`work/admin/` for the admin) with `datasets/<name>/`, `uploads/`, `jobs/<id>/{log.txt,out/}` (`out/model.pth`,
 `result.json`, `metrics.csv`) and `deploys/<id>/log.txt`, and `sock/<deploy
 id>/serve.sock`. When `serve` restarts, tasks that were running are marked
 `lost` (charged up to the last state write) and their containers removed;
@@ -177,7 +215,8 @@ claude mcp add --transport http gpu https://gpu.joinanny.com/mcp \
   `--security-opt=no-new-privileges`, `--pids-limit=2048`, memory (no swap)
   and CPU limits, GPU through CDI. Mounts: the user's dataset (read-only), the
   job's `out/` (read-write), a base checkpoint or model directory (read-only)
-  and the deploy's socket directory. Nothing else from the host, no other
+  and the deploy's socket directory. A registered server dataset is mounted
+  read-only from its path under a `--dataset-root`. Nothing else from the host, no other
   user's files, no gpunode state. The root filesystem is not read-only because
   the nvidia CDI hook must write the ld cache; the container is removed when
   it ends. Users never upload weights, so no user-supplied pickle is loaded.

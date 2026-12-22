@@ -332,7 +332,7 @@ func TestTrainRequestsAreCheckedAgainstQuotaAndInput(t *testing.T) {
 		}
 	}
 	if _, err := r.m.SubmitTrain(r.admin, ok); err == nil {
-		t.Error("admin identity has no workspace; submit should say to use a user token")
+		t.Error("the admin's workspace has no dataset d1; another user's must not be found")
 	}
 	// netra cannot use lew's dataset
 	if _, err := r.m.SubmitTrain(r.netra, ok); err == nil {

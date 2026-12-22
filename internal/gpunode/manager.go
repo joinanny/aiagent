@@ -38,6 +38,10 @@ type Config struct {
 	UserDatasetBytes int64 // all of one user's datasets and uploads
 	DiskPath         string
 	DiskMinBytes     uint64 // refuse uploads when DiskPath has less free
+
+	// DatasetRoots are the directories on the box under which the admin may
+	// register a server dataset (dataset_register). None: the tool refuses.
+	DatasetRoots []string
 }
 
 // Task is one training job or one deploy.
@@ -91,11 +95,13 @@ type Model struct {
 	CreatedAt  time.Time          `json:"createdAt"`
 }
 
-// Dataset is one unpacked upload in a user's workspace.
+// Dataset is one unpacked upload in a user's workspace, or a directory on
+// the box the admin registered (Path set; mounted read-only, never deleted).
 type Dataset struct {
 	UserID   string `json:"userId"`
 	UserName string `json:"user"`
 	Name     string `json:"name"`
+	Path     string `json:"path,omitempty"`
 	DatasetInfo
 	CreatedAt time.Time `json:"createdAt"`
 }
@@ -134,6 +140,7 @@ type Manager struct {
 	cancels   map[string]context.CancelFunc
 	reasons   map[string]stopReason
 	uploading map[string]bool
+	roots     []string // DatasetRoots with symlinks resolved
 }
 
 const maxLogBytes = 20 << 20
@@ -157,6 +164,13 @@ func NewManager(cfg Config, store *Store, gpu GPU, run Runner) (*Manager, error)
 	m := &Manager{cfg: cfg, store: store, gpu: gpu, run: run, totalMiB: st.MemoryTotalMiB,
 		usage: map[string]*Usage{}, cancels: map[string]context.CancelFunc{},
 		reasons: map[string]stopReason{}, uploading: map[string]bool{}}
+	for _, r := range cfg.DatasetRoots {
+		real, err := resolveDir(r)
+		if err != nil {
+			return nil, fmt.Errorf("dataset root: %w", err)
+		}
+		m.roots = append(m.roots, real)
+	}
 	if err := m.load(); err != nil {
 		return nil, err
 	}
@@ -244,11 +258,21 @@ func (m *Manager) logPath(t *Task) string {
 
 func (m *Manager) sockDir(taskID string) string { return filepath.Join(m.cfg.SockDir, taskID) }
 
-func needUser(id Identity) error {
-	if id.Role != RoleUser || id.UserID == "" {
-		return errors.New("the admin token has no workspace; train and deploy with a user's gpu_ token")
+// AdminWorkspace is the user id of the admin's own workspace. User ids start
+// with "u-", so it cannot clash with one.
+const AdminWorkspace = "admin"
+
+// workspace returns id with UserID set to the workspace it works in: a
+// user's own, or AdminWorkspace for the admin.
+func workspace(id Identity) (Identity, error) {
+	switch {
+	case id.Role == RoleAdmin:
+		id.UserID = AdminWorkspace
+		return id, nil
+	case id.Role == RoleUser && id.UserID != "":
+		return id, nil
 	}
-	return nil
+	return id, errors.New("this token has no workspace")
 }
 
 // ---- datasets ----
@@ -264,7 +288,8 @@ type UploadState struct {
 // The offset must equal what was received so far, so a client can resume.
 // With done, the zip is checked and unpacked into the workspace.
 func (m *Manager) UploadChunk(id Identity, name string, offset int64, data []byte, done bool) (UploadState, error) {
-	if err := needUser(id); err != nil {
+	id, err := workspace(id)
+	if err != nil {
 		return UploadState{}, err
 	}
 	if !nameRE.MatchString(name) {
@@ -415,12 +440,14 @@ func (m *Manager) Datasets(id Identity) []Dataset {
 // DeleteDataset removes one of the caller's datasets unless a queued or
 // running job uses it.
 func (m *Manager) DeleteDataset(id Identity, name string) error {
-	if err := needUser(id); err != nil {
+	id, err := workspace(id)
+	if err != nil {
 		return err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.findDataset(id.UserID, name) == nil {
+	d := m.findDataset(id.UserID, name)
+	if d == nil {
 		return fmt.Errorf("no dataset %q", name)
 	}
 	for _, t := range m.tasks {
@@ -428,8 +455,10 @@ func (m *Manager) DeleteDataset(id Identity, name string) error {
 			return fmt.Errorf("job %s uses dataset %q", t.ID, name)
 		}
 	}
-	if err := os.RemoveAll(m.userDir(id.UserID, "datasets", name)); err != nil {
-		return err
+	if d.Path == "" { // a server dataset is only unregistered; its files are not gpunode's
+		if err := os.RemoveAll(m.userDir(id.UserID, "datasets", name)); err != nil {
+			return err
+		}
 	}
 	m.datasets = slices.DeleteFunc(m.datasets, func(d Dataset) bool { return d.UserID == id.UserID && d.Name == name })
 	return m.saveLocked()
@@ -497,7 +526,8 @@ func (m *Manager) findModel(userID, name string, version int) *Model {
 
 // SubmitTrain queues a training job from a fixed recipe.
 func (m *Manager) SubmitTrain(id Identity, req TrainRequest) (Task, error) {
-	if err := needUser(id); err != nil {
+	id, err := workspace(id)
+	if err != nil {
 		return Task{}, err
 	}
 	r, ok := findRecipe(req.Recipe)
@@ -523,6 +553,9 @@ func (m *Manager) SubmitTrain(id Identity, req TrainRequest) (Task, error) {
 	defer m.mu.Unlock()
 	if m.findDataset(id.UserID, req.Dataset) == nil {
 		return Task{}, fmt.Errorf("no dataset %q in your workspace; see dataset_list", req.Dataset)
+	}
+	if err := m.checkServerDataLocked(id.UserID, req.Dataset); err != nil {
+		return Task{}, err
 	}
 	t := &Task{ID: newID("j-"), Kind: "train", UserID: id.UserID, UserName: id.Name, State: "queued",
 		Recipe: r.Name, Dataset: req.Dataset, Model: req.Model, VRAMMiB: req.VRAMMiB, MaxMinutes: req.MaxMinutes,
@@ -558,7 +591,8 @@ func (m *Manager) SubmitTrain(id Identity, req TrainRequest) (Task, error) {
 
 // CreateDeploy queues a test endpoint for one of the caller's model versions.
 func (m *Manager) CreateDeploy(id Identity, req DeployRequest) (Task, error) {
-	if err := needUser(id); err != nil {
+	id, err := workspace(id)
+	if err != nil {
 		return Task{}, err
 	}
 	if req.VRAMMiB == 0 {
@@ -656,8 +690,12 @@ func (m *Manager) specLocked(t *Task) RunSpec {
 			"NO_COLOR": "1", "TERM": "dumb"}}
 	if t.Kind == "train" {
 		s.Args = r.trainArgs(t.Params, t.BaseJobID != "")
+		data := m.userDir(t.UserID, "datasets", t.Dataset)
+		if d := m.findDataset(t.UserID, t.Dataset); d != nil && d.Path != "" {
+			data = d.Path
+		}
 		s.Mounts = []Mount{
-			{Host: m.userDir(t.UserID, "datasets", t.Dataset), Container: "/data"},
+			{Host: data, Container: "/data"},
 			{Host: m.jobOut(t.UserID, t.ID), Container: "/out", RW: true},
 		}
 		if t.BaseJobID != "" {
@@ -674,6 +712,12 @@ func (m *Manager) specLocked(t *Task) RunSpec {
 }
 
 func (m *Manager) launchLocked(t *Task) {
+	if t.Kind == "train" {
+		if err := m.checkServerDataLocked(t.UserID, t.Dataset); err != nil {
+			t.State, t.Error, t.EndedAt = "failed", err.Error(), time.Now().UTC()
+			return
+		}
+	}
 	t.State, t.StartedAt = "running", time.Now().UTC()
 	ctx, cancel := context.WithTimeout(m.ctx, time.Duration(t.MaxMinutes)*m.cfg.Minute)
 	m.cancels[t.ID] = cancel
