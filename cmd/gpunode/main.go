@@ -29,7 +29,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/hotkhwan/aiagent/internal/gpunode"
+	"github.com/joinanny/aiagent/internal/gpunode"
 )
 
 func main() {
