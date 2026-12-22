@@ -60,16 +60,18 @@ type Task struct {
 	BaseVersion   int         `json:"baseVersion,omitempty"`
 	BaseModel     string      `json:"baseModel,omitempty"`
 	// ModelVersion is the version a train job produced, or the one a deploy serves.
-	ModelVersion int       `json:"modelVersion,omitempty"`
-	BaseJobID    string    `json:"-"`
-	ModelJobID   string    `json:"-"`
-	VRAMMiB      int       `json:"vramMiB"`
-	MaxMinutes   int       `json:"maxMinutes"`
-	Ready        bool      `json:"ready,omitempty"`
-	Images       int       `json:"images,omitempty"`
-	SubmittedAt  time.Time `json:"submittedAt"`
-	StartedAt    time.Time `json:"startedAt,omitzero"`
-	EndedAt      time.Time `json:"endedAt,omitzero"`
+	ModelVersion int `json:"modelVersion,omitempty"`
+	// ClassAP is the validation AP per class of the model a train job produced.
+	ClassAP     map[string]ClassAP `json:"classAP,omitempty"`
+	BaseJobID   string             `json:"-"`
+	ModelJobID  string             `json:"-"`
+	VRAMMiB     int                `json:"vramMiB"`
+	MaxMinutes  int                `json:"maxMinutes"`
+	Ready       bool               `json:"ready,omitempty"`
+	Images      int                `json:"images,omitempty"`
+	SubmittedAt time.Time          `json:"submittedAt"`
+	StartedAt   time.Time          `json:"startedAt,omitzero"`
+	EndedAt     time.Time          `json:"endedAt,omitzero"`
 }
 
 func (t *Task) active() bool { return t.State == "queued" || t.State == "running" }
@@ -79,6 +81,13 @@ type taskFile struct {
 	Task
 	BaseJobID  string `json:"baseJobId,omitempty"`
 	ModelJobID string `json:"modelJobId,omitempty"`
+}
+
+// ClassAP is one class's validation AP (IoU 0.50:0.95) by box and by mask. A
+// value is absent when the validation set has nothing to measure it on.
+type ClassAP struct {
+	Box  *float64 `json:"box,omitempty"`
+	Mask *float64 `json:"mask,omitempty"`
 }
 
 // Model is one registered version: the output of a succeeded train job.
@@ -94,6 +103,9 @@ type Model struct {
 	Resolution    int                `json:"resolution,omitempty"`
 	Classes       []string           `json:"classes"`
 	Metrics       map[string]float64 `json:"metrics"`
+	ClassAP       map[string]ClassAP `json:"classAP,omitempty"`       // since recipe version 3
+	SelectClasses []string           `json:"selectClasses,omitempty"` // picked the checkpoint; none = all classes
+	BestEpoch     *int               `json:"bestEpoch,omitempty"`     // the epoch of the checkpoint, from 0
 	CreatedAt     time.Time          `json:"createdAt"`
 }
 
@@ -588,6 +600,9 @@ func (m *Manager) SubmitTrain(id Identity, req TrainRequest) (Task, error) {
 	if err := r.validate(&req.Params); err != nil {
 		return Task{}, err
 	}
+	if err := r.checkSelectClasses(req.Params.SelectClasses, ds); err != nil {
+		return Task{}, err
+	}
 	t.Params = req.Params
 	if err := m.admitLocked(id, t.VRAMMiB, t.MaxMinutes); err != nil {
 		return Task{}, err
@@ -890,6 +905,8 @@ type trainResult struct {
 	Resolution int                `json:"resolution"`
 	Classes    []string           `json:"classes"`
 	Metrics    map[string]float64 `json:"metrics"`
+	ClassAP    map[string]ClassAP `json:"class_ap"`
+	BestEpoch  *int               `json:"best_epoch"`
 }
 
 func (m *Manager) registerLocked(t *Task) error {
@@ -924,8 +941,8 @@ func (m *Manager) registerLocked(t *Task) error {
 	}
 	m.models = append(m.models, Model{UserID: t.UserID, UserName: t.UserName, Name: t.Model, Version: v, JobID: t.ID,
 		Recipe: t.Recipe, RecipeVersion: t.RecipeVersion, Size: t.Params.Size, Resolution: t.Params.Resolution, Classes: res.Classes, Metrics: res.Metrics,
-		CreatedAt: time.Now().UTC()})
-	t.ModelVersion = v
+		ClassAP: res.ClassAP, SelectClasses: t.Params.SelectClasses, BestEpoch: res.BestEpoch, CreatedAt: time.Now().UTC()})
+	t.ModelVersion, t.ClassAP = v, res.ClassAP
 	return nil
 }
 

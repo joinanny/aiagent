@@ -1,7 +1,7 @@
 """Tests for partial_labels.py. They need rfdetr, so run them in the recipe image (CPU, no network):
 
     podman run --rm --network=none -v "$PWD/packaging/gpunode/rfdetr-seg:/src:ro" -w /src \
-        --entrypoint python localhost/gpunode/rfdetr-seg:2 -m unittest -v test_partial_labels
+        --entrypoint python localhost/gpunode/rfdetr-seg:3 -m unittest -v test_partial_labels
 """
 import json
 import tempfile

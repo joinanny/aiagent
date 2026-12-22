@@ -65,6 +65,8 @@ var paramsSchema = map[string]any{
 		"resolution": intProp("0 = model default; else 192-1200, a multiple of 12 (nano) or 24 (small)"),
 		"lr":         map[string]any{"type": "number", "description": "learning rate 1e-6 to 1e-2, default 1e-4"},
 		"patience":   intProp("early-stopping patience in epochs 1-100, default 10"),
+		"select_classes": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
+			"description": "classes of the dataset whose mean validation mask AP picks the checkpoint and drives early stopping; default all classes. Needs recipe version 3"},
 	},
 }
 
@@ -186,7 +188,7 @@ var trainTools = []tool{
 	},
 	{
 		Name:        "model_list",
-		Description: "Your model versions with classes and validation metrics (every user's for the admin).",
+		Description: "Your model versions with classes, validation metrics and AP per class (every user's for the admin).",
 		InputSchema: object(map[string]any{"name": strProp("optional: only this model")}),
 		run: mgrTool(func(s *Server, id Identity, a struct {
 			Name string `json:"name"`

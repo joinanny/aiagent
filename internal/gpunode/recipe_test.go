@@ -16,7 +16,7 @@ func TestRecipeFillsDefaultsAndRejectsOutOfRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := TrainParams{Size: "nano", Epochs: 20, Batch: 4, Accum: 4, LR: 1e-4, Patience: 10}
-	if p != want {
+	if !reflect.DeepEqual(p, want) {
 		t.Fatalf("defaults %+v, want %+v", p, want)
 	}
 	bad := []TrainParams{
@@ -47,6 +47,13 @@ func TestRecipeTrainArgvIsFixedAndTyped(t *testing.T) {
 		"--epochs", "2", "--batch", "2", "--accum", "1", "--lr", "0.0002", "--patience", "5",
 		"--resolution", "312", "--base", "/base/model.pth"}
 	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("argv\n got %q\nwant %q", got, want)
+	}
+
+	// a class name comes from the dataset; bound to its flag with = it stays one value
+	p.SelectClasses = []string{"flame", "--out"}
+	want = append(want, "--select-class=flame", "--select-class=--out")
+	if got := r.trainArgs(p, true); !reflect.DeepEqual(got, want) {
 		t.Fatalf("argv\n got %q\nwant %q", got, want)
 	}
 }

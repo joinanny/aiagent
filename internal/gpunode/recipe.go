@@ -17,6 +17,9 @@ type TrainParams struct {
 	Resolution int     `json:"resolution,omitempty"`
 	LR         float64 `json:"lr,omitempty"`
 	Patience   int     `json:"patience,omitempty"`
+	// SelectClasses are the classes whose mean validation mask AP picks the
+	// checkpoint and drives early stopping; none = all classes.
+	SelectClasses []string `json:"select_classes,omitempty"`
 }
 
 // Recipe is a fixed training and serving program baked into a container image.
@@ -28,6 +31,7 @@ type Recipe struct {
 	DefaultVRAMMiB int    `json:"defaultVramMiB"`
 
 	partialLabels bool // understands no_mask and not_exhaustive_category_ids
+	selectClasses bool // understands SelectClasses
 }
 
 // recipes lists every version of each recipe, oldest first. A version stays
@@ -41,16 +45,24 @@ var recipes = []Recipe{{
 	Image:          "localhost/gpunode/rfdetr-seg:1",
 	DefaultVRAMMiB: 4096,
 }, {
+	Name:           "rfdetr-seg",
+	Version:        2,
+	Description:    "Version 3 without select_classes and per-class AP; its metrics are those of the last epoch, not of the saved checkpoint.",
+	Image:          "localhost/gpunode/rfdetr-seg:2",
+	DefaultVRAMMiB: 4096,
+	partialLabels:  true,
+}, {
 	Name:    "rfdetr-seg",
-	Version: 2,
+	Version: 3,
 	Description: "RF-DETR-Seg (Apache-2.0) instance segmentation, fine-tuned from COCO weights or from one of your model versions. " +
 		"Dataset: COCO with polygon masks (train/ and valid/ each with _annotations.coco.json); classes come from the dataset " +
 		"(e.g. flare_stack, flame, smoke, steam, cloud). size nano|small; resolution 0 = model default, else a multiple of 12 (nano) or 24 (small). " +
 		"Partial labels: an annotation with no_mask=true trains box and class only; categories in an image's not_exhaustive_category_ids " +
-		"are not trained as background there.",
-	Image:          "localhost/gpunode/rfdetr-seg:2",
+		"are not trained as background there. select_classes picks the checkpoint by the mask AP of the named classes only.",
+	Image:          "localhost/gpunode/rfdetr-seg:3",
 	DefaultVRAMMiB: 4096,
 	partialLabels:  true,
+	selectClasses:  true,
 }}
 
 // findRecipe returns one version of a recipe; version 0 is the latest.
@@ -108,6 +120,22 @@ func (r Recipe) validate(p *TrainParams) error {
 	return nil
 }
 
+// checkSelectClasses fails unless every name is a class of the dataset, once.
+func (r Recipe) checkSelectClasses(names []string, ds *Dataset) error {
+	if len(names) > 0 && !r.selectClasses {
+		return fmt.Errorf("select_classes: %s version %d does not know it; use recipe_version 3", r.Name, r.Version)
+	}
+	for i, n := range names {
+		if !slices.Contains(ds.Classes, n) {
+			return fmt.Errorf("select_classes: dataset %q has no class %q; it has %q", ds.Name, n, ds.Classes)
+		}
+		if slices.Contains(names[:i], n) {
+			return fmt.Errorf("select_classes: %q is given twice", n)
+		}
+	}
+	return nil
+}
+
 // trainArgs is the argv after the image's python entrypoint. Paths are the
 // fixed mount points inside the container.
 func (r Recipe) trainArgs(p TrainParams, base bool) []string {
@@ -119,6 +147,9 @@ func (r Recipe) trainArgs(p TrainParams, base bool) []string {
 	}
 	if base {
 		a = append(a, "--base", "/base/model.pth")
+	}
+	for _, c := range p.SelectClasses {
+		a = append(a, "--select-class="+c) // one element, so a name that starts with - is no flag
 	}
 	return a
 }

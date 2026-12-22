@@ -77,7 +77,7 @@ func TestTrainAndDeployOverMCP(t *testing.T) {
 	if ds := up["dataset"].(map[string]any); ds["images"].(float64) != 4 {
 		t.Fatalf("upload %v", up)
 	}
-	sub := map[string]any{"recipe": "rfdetr-seg", "dataset": "stacks", "model": "flare-seg", "params": map[string]any{"epochs": 1}}
+	sub := map[string]any{"recipe": "rfdetr-seg", "dataset": "stacks", "model": "flare-seg", "params": map[string]any{"epochs": 1, "select_classes": []string{"smoke"}}}
 	r.tool(r.user, "train_submit", sub, true)
 	if out := r.tool(r.user, "quota_set", map[string]any{"user": "lew", "gpu_minutes": 60}, true); out != nil {
 		t.Fatal("a user set a quota")
@@ -87,6 +87,7 @@ func TestTrainAndDeployOverMCP(t *testing.T) {
 	// unknown fields and shell-looking values are refused, not passed on
 	r.tool(r.user, "train_submit", map[string]any{"recipe": "rfdetr-seg", "dataset": "stacks", "model": "m", "command": "rm -rf /"}, true)
 	r.tool(r.user, "train_submit", map[string]any{"recipe": "rfdetr-seg", "dataset": "stacks", "model": "m", "params": map[string]any{"size": "nano; id"}}, true)
+	r.tool(r.user, "train_submit", map[string]any{"recipe": "rfdetr-seg", "dataset": "stacks", "model": "m", "params": map[string]any{"select_classes": []string{"nope"}}}, true)
 
 	job := r.tool(r.user, "train_submit", sub, false)
 	id := job["id"].(string)
