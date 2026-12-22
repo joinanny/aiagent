@@ -128,7 +128,7 @@ func TestAdminActionsInBrowser(t *testing.T) {
 	scope := "#review"
 	click(scope, "Reject")
 	p.waitFor(t, "the ask for a reason", "$('banner').textContent.includes('Say why first')")
-	p.eval(t, `(() => { const ta = [...document.querySelectorAll('#review textarea')].find(x => x.offsetParent); ta.value = 'not this week'; ta.dispatchEvent(new Event('input')); return true })()`, nil)
+	p.eval(t, `(() => { const ta = [...document.querySelectorAll('#review .actionCard.pending textarea')].find(x => x.offsetParent); ta.value = 'not this week'; ta.dispatchEvent(new Event('input')); return true })()`, nil)
 	click(scope, "Reject")
 	statusIs(other.ID, "rejected")
 	p.eval(t, `(() => { const card = [...document.querySelectorAll('#review .actionCard.failed')].find(x => x.offsetParent); [...card.querySelectorAll('button')].find(b => b.textContent === 'Send again').click(); return true })()`, nil)
