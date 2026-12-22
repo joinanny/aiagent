@@ -1,0 +1,10 @@
+# Made-up values in tests, checked by hand on 2026-12-23. One fingerprint each,
+# so a new finding in the same file still fails.
+19fa66135dd774f6d7845b66458661c9ddb3f684md/aiagent/gitlabmr_test.go:generic-api-key:35
+19fa66135dd774f6d7845b66458661c9ddb3f684:internal/world/branchcleanup_test.go:gitlab-pat:89
+19fa66135dd774f6d7845b66458661c9ddb3f684:internal/world/branchcleanup_test.go:gitlab-pat:110
+19fa66135dd774f6d7845b66458661c9ddb3f684:internal/world/hooks_edit_test.go:generic-api-key:223
+19fa66135dd774f6d7845b66458661c9ddb3f684:internal/world/hooks_edit_test.go:generic-api-key:241
+19fa66135dd774f6d7845b66458661c9ddb3f684:internal/world/hooks_edit_test.go:generic-api-key:243
+19fa66135dd774f6d7845b66458661c9ddb3f684:internal/world/hooks_edit_test.go:generic-api-key:261
+19fa66135dd774f6d7845b66458661c9ddb3f684:internal/world/roomcodex_test.go:generic-api-key:14
