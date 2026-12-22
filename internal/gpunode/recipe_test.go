@@ -7,7 +7,7 @@ import (
 )
 
 func TestRecipeFillsDefaultsAndRejectsOutOfRange(t *testing.T) {
-	r, ok := findRecipe("rfdetr-seg")
+	r, ok := findRecipe("rfdetr-seg", 0)
 	if !ok {
 		t.Fatal("rfdetr-seg recipe missing")
 	}
@@ -40,7 +40,7 @@ func TestRecipeFillsDefaultsAndRejectsOutOfRange(t *testing.T) {
 }
 
 func TestRecipeTrainArgvIsFixedAndTyped(t *testing.T) {
-	r, _ := findRecipe("rfdetr-seg")
+	r, _ := findRecipe("rfdetr-seg", 0)
 	p := TrainParams{Size: "nano", Epochs: 2, Batch: 2, Accum: 1, LR: 0.0002, Patience: 5, Resolution: 312}
 	got := r.trainArgs(p, true)
 	want := []string{"/opt/gpunode/train.py", "--data", "/data", "--out", "/out", "--size", "nano",

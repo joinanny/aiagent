@@ -27,11 +27,17 @@ a = ap.parse_args()
 import torch  # noqa: E402
 from rfdetr import RFDETRSegNano, RFDETRSegSmall  # noqa: E402
 
+import partial_labels  # noqa: E402
+
 torch.set_num_threads(2)
 out = Path(a.out)
 out.mkdir(parents=True, exist_ok=True)
 cats = json.loads((Path(a.data) / "train" / "_annotations.coco.json").read_text())["categories"]
 classes = [c["name"] for c in sorted(cats, key=lambda c: c["id"])]
+partial = partial_labels.uses_partial_labels(a.data)
+if partial:
+    partial_labels.install()
+print(f"=== GPUNODE partial labels: {'on' if partial else 'none in this dataset, stock rfdetr losses'}", flush=True)
 
 cls = RFDETRSegNano if a.size == "nano" else RFDETRSegSmall
 kw = {"pretrain_weights": a.base or f"/opt/weights/rf-detr-seg-{a.size}.pt"}
@@ -67,6 +73,6 @@ if mcsv:
 peak = round(torch.cuda.max_memory_reserved() / 2**20) if torch.cuda.is_available() else 0
 result = {"recipe": "rfdetr-seg", "size": a.size, "resolution": a.resolution or None, "classes": classes,
           "epochs": a.epochs, "batch": a.batch, "train_s": train_s, "peak_reserved_mib": peak,
-          "checkpoint": best.name, "metrics": metrics}
+          "checkpoint": best.name, "partial_labels": partial, "metrics": metrics}
 (out / "result.json").write_text(json.dumps(result, indent=1))
 print("=== GPUNODE RESULT", json.dumps(result), flush=True)

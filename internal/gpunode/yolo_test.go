@@ -84,6 +84,7 @@ type testCOCO struct {
 		FileName string `json:"file_name"`
 		Width    int    `json:"width"`
 		Height   int    `json:"height"`
+		NotExh   []int  `json:"not_exhaustive_category_ids"`
 	} `json:"images"`
 	Annotations []struct {
 		ID           int         `json:"id"`
@@ -93,6 +94,7 @@ type testCOCO struct {
 		BBox         []float64   `json:"bbox"`
 		Area         float64     `json:"area"`
 		IsCrowd      *int        `json:"iscrowd"`
+		NoMask       bool        `json:"no_mask"`
 	} `json:"annotations"`
 	Categories []struct {
 		ID            int    `json:"id"`
@@ -327,6 +329,97 @@ func TestConvertYOLOBoxOnlyLines(t *testing.T) {
 			t.Error("accepted box-lines fill")
 		}
 	})
+}
+
+func TestConvertYOLOKeepsBoxOnlyLinesAsNoMask(t *testing.T) {
+	dst := filepath.Join(t.TempDir(), "out")
+	rep, err := ConvertYOLO(boxFixture(t), dst, YOLOOptions{BoxLines: BoxLinesNoMask})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := readTestCOCO(t, filepath.Join(dst, "train", "_annotations.coco.json"))
+	var masked, noMask int
+	for _, a := range c.Annotations {
+		if a.Segmentation == nil {
+			t.Errorf("annotation %d: segmentation is null, want a list", a.ID)
+		}
+		if !a.NoMask {
+			masked++
+			if len(a.Segmentation) != 1 {
+				t.Errorf("masked annotation %d has %d polygons", a.ID, len(a.Segmentation))
+			}
+			continue
+		}
+		noMask++
+		if len(a.Segmentation) != 0 {
+			t.Errorf("no_mask annotation %d carries a shape: %v", a.ID, a.Segmentation)
+		}
+		if len(a.BBox) != 4 || a.BBox[2] <= 0 || a.BBox[3] <= 0 || a.Area <= 0 {
+			t.Errorf("no_mask annotation %d: bbox %v area %g", a.ID, a.BBox, a.Area)
+		}
+	}
+	if masked != 2 || noMask != 1 {
+		t.Errorf("train has %d masked and %d no_mask annotations, want 2 and 1", masked, noMask)
+	}
+	if rep.DroppedImages != 0 || rep.Splits["train"].NoMask != 1 {
+		t.Errorf("report %+v", rep)
+	}
+}
+
+func notAnnotatedFixture(t *testing.T) string {
+	return yoloFixture(t, map[string]string{
+		"data.yaml":          twoClasses,
+		"images/train/a.png": "png:10x10",
+		"labels/train/a.txt": "0 0 0 1 0 1 1\n",
+		"images/train/b.png": "png:10x10",
+		"images/val/v.png":   "png:10x10",
+		"labels/val/v.txt":   "0 0 0 1 0 1 1\n",
+		"smoke_ignore.txt":   "a.png\r\n\nv.png\ngone.png\n",
+		"none.txt":           "nothing.png\n",
+	})
+}
+
+func TestConvertYOLOMarksClassesNotAnnotated(t *testing.T) {
+	src, dst := notAnnotatedFixture(t), filepath.Join(t.TempDir(), "out")
+	rep, err := ConvertYOLO(src, dst, YOLOOptions{NotAnnotated: map[string]string{"smoke": "smoke_ignore.txt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for split, want := range map[string]map[string][]int{
+		"train": {"a.png": {1}, "b.png": nil},
+		"valid": {"v.png": {1}},
+	} {
+		for _, im := range readTestCOCO(t, filepath.Join(dst, split, "_annotations.coco.json")).Images {
+			if !slices.Equal(im.NotExh, want[im.FileName]) {
+				t.Errorf("%s/%s: not_exhaustive_category_ids %v, want %v", split, im.FileName, im.NotExh, want[im.FileName])
+			}
+		}
+	}
+	if rep.Splits["train"].NotExhaustive != 1 || rep.Splits["valid"].NotExhaustive != 1 || rep.UnknownListed != 1 {
+		t.Errorf("report %+v", rep)
+	}
+	if !strings.Contains(strings.Join(rep.Problems, "\n"), "gone.png") {
+		t.Errorf("problems %q do not name the listed image that does not exist", rep.Problems)
+	}
+}
+
+func TestConvertYOLORefusesBadNotAnnotatedLists(t *testing.T) {
+	src := notAnnotatedFixture(t)
+	for name, m := range map[string]map[string]string{
+		"unknown class":        {"steam": "smoke_ignore.txt"},
+		"missing file":         {"smoke": "nope.txt"},
+		"file outside src":     {"smoke": "../x.txt"},
+		"matches no image":     {"smoke": "none.txt"},
+		"one of two is broken": {"smoke": "smoke_ignore.txt", "flame": "none.txt"},
+	} {
+		dst := filepath.Join(t.TempDir(), "out")
+		if _, err := ConvertYOLO(src, dst, YOLOOptions{NotAnnotated: m}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+		if _, err := os.Stat(dst); err == nil {
+			t.Errorf("%s: left %s behind", name, dst)
+		}
+	}
 }
 
 func TestConvertYOLOMissingAndBadImages(t *testing.T) {

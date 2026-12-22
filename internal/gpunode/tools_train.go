@@ -142,14 +142,15 @@ var trainTools = []tool{
 			"GPU minutes up to max_minutes are held from your quota until it ends; only the time it ran is charged. " +
 			"On success the output becomes the next version of the named model.",
 		InputSchema: object(map[string]any{
-			"recipe":       strProp("a recipe from recipe_list, e.g. rfdetr-seg"),
-			"dataset":      strProp("one of your datasets"),
-			"model":        strProp("model name to register the result under"),
-			"vram_mib":     intProp("VRAM to reserve; default the recipe's (4096 for rfdetr-seg). The job is held to it and stopped if the card overflows"),
-			"max_minutes":  intProp("time limit 1-1440, default 60"),
-			"base_model":   strProp("optional: fine-tune from one of your models"),
-			"base_version": intProp("version of base_model; 0 = latest"),
-			"params":       paramsSchema,
+			"recipe":         strProp("a recipe from recipe_list, e.g. rfdetr-seg"),
+			"recipe_version": intProp("version from recipe_list; 0 or omitted = latest"),
+			"dataset":        strProp("one of your datasets"),
+			"model":          strProp("model name to register the result under"),
+			"vram_mib":       intProp("VRAM to reserve; default the recipe's (4096 for rfdetr-seg). The job is held to it and stopped if the card overflows"),
+			"max_minutes":    intProp("time limit 1-1440, default 60"),
+			"base_model":     strProp("optional: fine-tune from one of your models"),
+			"base_version":   intProp("version of base_model; 0 = latest"),
+			"params":         paramsSchema,
 		}, "recipe", "dataset", "model"),
 		run: mgrTool(func(s *Server, id Identity, a TrainRequest) (any, error) {
 			return s.mgr.SubmitTrain(id, a)

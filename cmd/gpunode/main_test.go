@@ -159,6 +159,31 @@ func TestDatasetConvertYOLO(t *testing.T) {
 	if es, _ := os.ReadDir(state); len(es) != 0 {
 		t.Errorf("convert-yolo touched the state dir: %v", es)
 	}
+	if err := os.WriteFile(filepath.Join(src, "no_smoke.txt"), []byte("b.png\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "labels/train/a.txt"), []byte("1 0.5 0.5 0.5 0.5\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	err = run(context.Background(), []string{"dataset", "convert-yolo", "--src", src, "--dst", dst + "-v2",
+		"--box-lines", "no-mask", "--not-annotated", "smoke=no_smoke.txt"}, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"train: 1 images, 1 annotations (1 without a mask), 0 background, 0 with a class not annotated",
+		"valid: 1 images, 1 annotations (0 without a mask), 0 background, 1 with a class not annotated"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output %q lacks %q", out.String(), want)
+		}
+	}
+	for _, bad := range [][]string{{"--not-annotated", "smoke"}, {"--not-annotated", "smoke="},
+		{"--not-annotated", "smoke=no_smoke.txt", "--not-annotated", "smoke=other.txt"}} {
+		args := append([]string{"dataset", "convert-yolo", "--src", src, "--dst", dst + "-bad"}, bad...)
+		if err := run(context.Background(), args, &out); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
 	if err := run(context.Background(), []string{"dataset", "convert-yolo", "--src", src}, &out); err == nil {
 		t.Error("convert-yolo without --dst succeeded")
 	}

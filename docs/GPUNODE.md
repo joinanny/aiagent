@@ -49,8 +49,12 @@ Build the recipe image once on the box (it needs the network once; jobs then
 run with `--network=none`):
 
 ```sh
-podman build -t localhost/gpunode/rfdetr-seg:1 packaging/gpunode/rfdetr-seg
+podman build -t localhost/gpunode/rfdetr-seg:2 packaging/gpunode/rfdetr-seg
 ```
+
+The tag is the recipe version. Keep the old tags on the box: a model is served
+by the image that trained it, so models from recipe version 1 need
+`localhost/gpunode/rfdetr-seg:1` (built from this directory as of `cf17292`).
 
 `serve` flags worth knowing: `--reserve-mib 3072` (VRAM kept for Kokoro, the
 flare node and Windows; the rest is the scheduler's budget), `--disk-path
@@ -95,7 +99,8 @@ Run on the box by the admin (it is not an MCP tool):
 
 ```sh
 gpunode dataset convert-yolo --src ~/data/datasets/seg-r1/flare-color \
-  --dst ~/data/coco/seg-r1-flare-color [--box-lines skip-image|rect|skip]
+  --dst ~/data/coco/seg-r1-flare-color [--box-lines skip-image|rect|skip|no-mask] \
+  [--not-annotated flare_stack=stack_ignore.txt]...
 ```
 
 - Reads `data.yaml` (`train:`, `val:`, optional `test:`, `names:` as a
@@ -109,7 +114,12 @@ gpunode dataset convert-yolo --src ~/data/datasets/seg-r1/flare-color \
 - Box-only lines (`cls cx cy w h`) have no shape. `skip-image` (default)
   leaves out every image that has one, so no rectangle is taught as a mask and
   no labelled object is taught as background; `rect` keeps them as rectangle
-  polygons; `skip` drops the line only.
+  polygons; `skip` drops the line only; `no-mask` keeps the box and class as a
+  `no_mask` annotation (below), which needs recipe version 2.
+- `--not-annotated CLASS=LIST` (repeatable) reads a file in `--src` with one
+  image file name per line: the images where nobody labelled CLASS. They get
+  the class in `not_exhaustive_category_ids` (below). Names without an image
+  are counted and listed; a list that matches no image is an error.
 - Bad lines (class out of range, not numbers, odd count, outside 0..1, no
   area), unreadable or symlinked images and label files without an image are
   skipped and listed; the counts are printed and saved in
@@ -118,6 +128,40 @@ gpunode dataset convert-yolo --src ~/data/datasets/seg-r1/flare-color \
   disk), else copied. `--src` is never written. `--dst` must not exist or be
   empty and must not be inside `--src`. The output is built beside `--dst`,
   checked like `dataset_register` checks it, and only then renamed into place.
+
+### Partial labels
+
+Two optional fields in `_annotations.coco.json` say what was not labelled, so
+that training does not teach it as background. A dataset without them is
+handled exactly as before.
+
+| Field | On | Meaning |
+|---|---|---|
+| `"no_mask": true` | annotation | Box and class are known, the shape is not. Needs a `bbox` with a size; `segmentation` must be empty; not on `iscrowd`. |
+| `"not_exhaustive_category_ids": [2]` | image (the LVIS name) | Objects of these categories may be in the image without a label. Ids must be in `categories` (at most 63), and the image needs `width` and `height`. |
+
+Uploads and `dataset_register` check both; `dataset_list` shows
+`noMaskAnnotations` and `notExhaustiveImages`. Recipe version 1 does not know
+the fields, so `train_submit` refuses such a dataset for it. Version 2
+(`partial_labels.py` in the image) subclasses rfdetr's criterion and matcher:
+
+- `no_mask`: box and class losses as usual, no mask loss, and no mask cost in
+  the matching.
+- `not_exhaustive_category_ids`: predictions of such a class that match no
+  label add nothing to the classification loss. Labelled objects of the class
+  still train, and so do the other classes of the same query.
+- Validation mAP: both become ignore regions (COCO `iscrowd`), so detections
+  on them count neither as right nor as wrong. For `no_mask` objects this holds
+  for the box mAP too, because rfdetr has one flag for box and mask. rfdetr's
+  F1, precision and recall log lines ignore a region only at IoU 0.5 or more
+  and still count such detections as wrong; gpunode does not use them.
+
+Tests of the losses (CPU, in the image):
+
+```sh
+podman run --rm --network=none -v "$PWD/packaging/gpunode/rfdetr-seg:/src:ro" -w /src \
+  --entrypoint python localhost/gpunode/rfdetr-seg:2 -m unittest -v test_partial_labels
+```
 
 ## Add a teammate
 
@@ -160,8 +204,11 @@ stops the most recently started task when the card has less than 256 MiB free.
 
 ## Train and deploy (user)
 
-1. `recipe_list`: the fixed recipes. Today: `rfdetr-seg`, RF-DETR-Seg
-   (Apache-2.0) instance segmentation, sizes `nano`/`small`.
+1. `recipe_list`: the fixed recipes and their versions. Today: `rfdetr-seg`,
+   RF-DETR-Seg (Apache-2.0) instance segmentation, sizes `nano`/`small`,
+   versions 1 and 2 (adds partial labels). `train_submit` takes the latest
+   unless `recipe_version` says otherwise; a deploy uses the version that
+   trained the model, and `base_model` may come from either.
 2. `dataset_upload`: a zip in COCO layout (`train/` and `valid/`, each with
    `_annotations.coco.json` with polygon `segmentation`; `test/` optional; one
    top folder around them is fine). Send base64 chunks of at most 700 KB:

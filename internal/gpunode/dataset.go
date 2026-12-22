@@ -25,7 +25,12 @@ type DatasetInfo struct {
 	Images  int      `json:"images"`
 	Classes []string `json:"classes"`
 	Bytes   int64    `json:"bytes"`
+	// partial labels (see checkPartial); both 0 for a plain COCO dataset
+	NoMask        int `json:"noMaskAnnotations,omitempty"`
+	NotExhaustive int `json:"notExhaustiveImages,omitempty"`
 }
+
+func (d DatasetInfo) partial() bool { return d.NoMask > 0 || d.NotExhaustive > 0 }
 
 // extractDataset unpacks a COCO-layout zip (train/ and valid/, each with
 // _annotations.coco.json; one top folder around them is allowed) into dest,
@@ -159,9 +164,95 @@ type cocoCat struct {
 	Name string `json:"name"`
 }
 
+// cocoFile is what every dataset is read as. The two partial-label fields
+// stay raw here so that plain datasets are not checked any harder than before.
 type cocoFile struct {
-	Images     []struct{} `json:"images"`
-	Categories []cocoCat  `json:"categories"`
+	Images []struct {
+		NotExhaustive json.RawMessage `json:"not_exhaustive_category_ids"`
+	} `json:"images"`
+	Categories  []cocoCat `json:"categories"`
+	Annotations []struct {
+		NoMask json.RawMessage `json:"no_mask"`
+	} `json:"annotations"`
+}
+
+func (c cocoFile) usesPartial() bool {
+	for _, im := range c.Images {
+		if im.NotExhaustive != nil {
+			return true
+		}
+	}
+	for _, a := range c.Annotations {
+		if a.NoMask != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// partialFile is a file that uses the partial-label fields, read strictly.
+type partialFile struct {
+	Images []struct {
+		ID            int     `json:"id"`
+		Width         float64 `json:"width"`
+		Height        float64 `json:"height"`
+		NotExhaustive []int   `json:"not_exhaustive_category_ids"`
+	} `json:"images"`
+	Annotations []struct {
+		ID           int             `json:"id"`
+		BBox         []float64       `json:"bbox"`
+		Segmentation json.RawMessage `json:"segmentation"`
+		IsCrowd      int             `json:"iscrowd"`
+		NoMask       bool            `json:"no_mask"`
+	} `json:"annotations"`
+}
+
+// maxPartialCategories is what the recipe can carry per image (one bit per
+// class in an int64).
+const maxPartialCategories = 63
+
+// checkPartial validates and counts the partial labels of one split:
+//   - image not_exhaustive_category_ids: categories whose objects are not all
+//     labelled in that image, so an unmatched prediction of them is not wrong;
+//   - annotation no_mask: the box and class are known, the shape is not.
+func checkPartial(f io.Reader, cats []cocoCat) (noMask, notExhaustive int, err error) {
+	var p partialFile
+	if err := json.NewDecoder(f).Decode(&p); err != nil {
+		return 0, 0, fmt.Errorf("partial labels: %w", err)
+	}
+	for _, im := range p.Images {
+		if len(im.NotExhaustive) == 0 {
+			continue
+		}
+		if len(cats) > maxPartialCategories {
+			return 0, 0, fmt.Errorf("not_exhaustive_category_ids: %d categories, at most %d are supported", len(cats), maxPartialCategories)
+		}
+		if im.Width <= 0 || im.Height <= 0 {
+			return 0, 0, fmt.Errorf("image %d: not_exhaustive_category_ids needs width and height", im.ID)
+		}
+		for _, id := range im.NotExhaustive {
+			if !slices.ContainsFunc(cats, func(c cocoCat) bool { return c.ID == id }) {
+				return 0, 0, fmt.Errorf("image %d: not_exhaustive_category_ids has unknown category %d", im.ID, id)
+			}
+		}
+		notExhaustive++
+	}
+	for _, a := range p.Annotations {
+		if !a.NoMask {
+			continue
+		}
+		if s := string(a.Segmentation); s != "" && s != "null" && s != "[]" {
+			return 0, 0, fmt.Errorf("annotation %d: no_mask with a segmentation", a.ID)
+		}
+		if a.IsCrowd != 0 {
+			return 0, 0, fmt.Errorf("annotation %d: no_mask on an iscrowd region", a.ID)
+		}
+		if len(a.BBox) != 4 || a.BBox[2] <= 0 || a.BBox[3] <= 0 {
+			return 0, 0, fmt.Errorf("annotation %d: no_mask needs a bbox [x, y, w, h] with a size", a.ID)
+		}
+		noMask++
+	}
+	return noMask, notExhaustive, nil
 }
 
 func readCOCO(root *os.Root) (DatasetInfo, error) {
@@ -176,6 +267,14 @@ func readCOCO(root *os.Root) (DatasetInfo, error) {
 		}
 		var c cocoFile
 		err = json.NewDecoder(f).Decode(&c)
+		if err == nil && c.usesPartial() {
+			if _, err = f.Seek(0, io.SeekStart); err == nil {
+				var noMask, notExhaustive int
+				noMask, notExhaustive, err = checkPartial(f, c.Categories)
+				info.NoMask += noMask
+				info.NotExhaustive += notExhaustive
+			}
+		}
 		f.Close()
 		if err != nil {
 			return info, fmt.Errorf("%s/_annotations.coco.json: %w", split, err)

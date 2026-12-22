@@ -25,18 +25,25 @@ const (
 	BoxLinesSkipImage = "skip-image" // leave out every image that has one (default)
 	BoxLinesRect      = "rect"       // keep them as a rectangle polygon
 	BoxLinesSkip      = "skip"       // drop the line, keep the image
+	BoxLinesNoMask    = "no-mask"    // keep the box as a no_mask annotation without a shape
 )
 
 // YOLOOptions tune ConvertYOLO.
 type YOLOOptions struct {
 	BoxLines string // BoxLinesSkipImage when empty
+	// NotAnnotated maps a class name to a file in src that lists, one image
+	// file name per line, the images where that class was not labelled. They
+	// get the class in not_exhaustive_category_ids.
+	NotAnnotated map[string]string
 }
 
 // YOLOSplit counts what one output split holds.
 type YOLOSplit struct {
-	Images      int `json:"images"`
-	Annotations int `json:"annotations"`
-	Background  int `json:"background"` // images with no annotation
+	Images        int `json:"images"`
+	Annotations   int `json:"annotations"`
+	Background    int `json:"background"`            // images with no annotation
+	NoMask        int `json:"no_mask_annotations"`   // annotations with a box but no shape
+	NotExhaustive int `json:"not_exhaustive_images"` // images where a class was not labelled
 }
 
 // YOLOReport says what ConvertYOLO wrote and what it left out.
@@ -52,6 +59,7 @@ type YOLOReport struct {
 	DroppedImages int                  `json:"dropped_images"` // images left out for box-only lines
 	BadImages     int                  `json:"bad_images"`     // unreadable images, symlinks
 	MissingImages int                  `json:"missing_images"` // label files without an image
+	UnknownListed int                  `json:"unknown_listed"` // names in a NotAnnotated list without an image
 	Problems      []string             `json:"problems,omitempty"`
 }
 
@@ -79,8 +87,8 @@ func ConvertYOLO(src, dst string, opt YOLOOptions) (YOLOReport, error) {
 	if mode == "" {
 		mode = BoxLinesSkipImage
 	}
-	if mode != BoxLinesSkipImage && mode != BoxLinesRect && mode != BoxLinesSkip {
-		return YOLOReport{}, fmt.Errorf("box-lines %q: want %s, %s or %s", mode, BoxLinesSkipImage, BoxLinesRect, BoxLinesSkip)
+	if !slices.Contains([]string{BoxLinesSkipImage, BoxLinesRect, BoxLinesSkip, BoxLinesNoMask}, mode) {
+		return YOLOReport{}, fmt.Errorf("box-lines %q: want %s, %s, %s or %s", mode, BoxLinesSkipImage, BoxLinesRect, BoxLinesSkip, BoxLinesNoMask)
 	}
 	srcDir, dstDir, err := convertPaths(src, dst)
 	if err != nil {
@@ -99,6 +107,10 @@ func ConvertYOLO(src, dst string, opt YOLOOptions) (YOLOReport, error) {
 	if err != nil {
 		return YOLOReport{}, fmt.Errorf("data.yaml: %w", err)
 	}
+	lists, err := readImageLists(sroot, spec.Names, opt.NotAnnotated)
+	if err != nil {
+		return YOLOReport{}, err
+	}
 
 	var rb [6]byte
 	if _, err := rand.Read(rb[:]); err != nil {
@@ -116,7 +128,7 @@ func ConvertYOLO(src, dst string, opt YOLOOptions) (YOLOReport, error) {
 	}()
 
 	rep := YOLOReport{Source: srcDir, BoxLinesMode: mode, Classes: spec.Names, Splits: map[string]YOLOSplit{}}
-	c := converter{src: sroot, srcDir: srcDir, tmp: tmp, mode: mode, names: spec.Names, rep: &rep}
+	c := converter{src: sroot, srcDir: srcDir, tmp: tmp, mode: mode, names: spec.Names, lists: lists, rep: &rep}
 	for _, sp := range spec.Splits {
 		if err := c.split(sp); err != nil {
 			return rep, err
@@ -125,6 +137,11 @@ func ConvertYOLO(src, dst string, opt YOLOOptions) (YOLOReport, error) {
 	for _, name := range []string{"train", "valid"} {
 		if rep.Splits[name].Images == 0 {
 			return rep, fmt.Errorf("split %s has no images after conversion", name)
+		}
+	}
+	for _, l := range lists {
+		if err := l.checkUsed(&rep); err != nil {
+			return rep, err
 		}
 	}
 
@@ -207,12 +224,69 @@ func within(p, dir string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// imageList names the images where one class was not labelled. seen turns
+// true for a name once an image with it turns up in a split.
+type imageList struct {
+	class int
+	file  string
+	seen  map[string]bool
+}
+
+// readImageLists reads the files of YOLOOptions.NotAnnotated, in class order.
+func readImageLists(src *os.Root, names []string, files map[string]string) ([]imageList, error) {
+	for name := range files {
+		if !slices.Contains(names, name) {
+			return nil, fmt.Errorf("not-annotated class %q is not one of %s", name, strings.Join(names, ", "))
+		}
+	}
+	var lists []imageList
+	for class, name := range names {
+		file, ok := files[name]
+		if !ok {
+			continue
+		}
+		b, err := src.ReadFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("not-annotated list for %s: %w", name, err)
+		}
+		l := imageList{class: class, file: file, seen: map[string]bool{}}
+		for line := range strings.Lines(string(b)) {
+			if line = strings.TrimSpace(line); line != "" {
+				l.seen[line] = false
+			}
+		}
+		lists = append(lists, l)
+	}
+	return lists, nil
+}
+
+// checkUsed reports listed names that no split has, and fails when none of
+// them is known: such a list would silently mark nothing.
+func (l imageList) checkUsed(rep *YOLOReport) error {
+	var unknown []string
+	for name, seen := range l.seen {
+		if !seen {
+			unknown = append(unknown, name)
+		}
+	}
+	if len(unknown) == len(l.seen) {
+		return fmt.Errorf("%s names no image of this dataset (want one image file name per line)", l.file)
+	}
+	slices.Sort(unknown)
+	rep.UnknownListed += len(unknown)
+	for _, name := range unknown {
+		rep.problem("%s: no image %q", l.file, name)
+	}
+	return nil
+}
+
 type converter struct {
 	src    *os.Root
 	srcDir string
 	tmp    string
 	mode   string
 	names  []string
+	lists  []imageList
 	rep    *YOLOReport
 }
 
@@ -221,6 +295,8 @@ type cocoOutImage struct {
 	FileName string `json:"file_name"`
 	Width    int    `json:"width"`
 	Height   int    `json:"height"`
+	// NotExhaustive lists the categories not labelled in this image (LVIS name).
+	NotExhaustive []int `json:"not_exhaustive_category_ids,omitempty"`
 }
 
 type cocoOutAnn struct {
@@ -231,6 +307,7 @@ type cocoOutAnn struct {
 	BBox         [4]float64  `json:"bbox"`
 	Area         float64     `json:"area"`
 	IsCrowd      int         `json:"iscrowd"`
+	NoMask       bool        `json:"no_mask,omitempty"` // only the box is known
 }
 
 type cocoOutCat struct {
@@ -279,6 +356,13 @@ func (c *converter) split(sp yoloSplit) error {
 		rel := path.Join(sp.Images, name)
 		stem := strings.TrimSuffix(name, path.Ext(name))
 		stems[stem] = true
+		var notExhaustive []int
+		for _, l := range c.lists {
+			if _, listed := l.seen[name]; listed {
+				l.seen[name] = true
+				notExhaustive = append(notExhaustive, l.class)
+			}
+		}
 		if !e.Type().IsRegular() {
 			c.rep.BadImages++
 			c.rep.problem("%s: not a regular file, skipped", rel)
@@ -306,8 +390,14 @@ func (c *converter) split(sp yoloSplit) error {
 			return err
 		}
 		id := len(doc.Images)
-		doc.Images = append(doc.Images, cocoOutImage{ID: id, FileName: name, Width: w, Height: h})
+		doc.Images = append(doc.Images, cocoOutImage{ID: id, FileName: name, Width: w, Height: h, NotExhaustive: notExhaustive})
+		if len(notExhaustive) > 0 {
+			st.NotExhaustive++
+		}
 		for _, a := range anns {
+			if a.NoMask {
+				st.NoMask++
+			}
 			a.ID, a.ImageID = len(doc.Annotations), id
 			doc.Annotations = append(doc.Annotations, a)
 		}
@@ -415,6 +505,8 @@ func (c *converter) parseLabels(rel string, b []byte, w, h int) (anns []cocoOutA
 				continue
 			case BoxLinesSkip:
 				continue
+			case BoxLinesNoMask:
+				a.NoMask, a.Segmentation = true, [][]float64{}
 			}
 		}
 		anns = append(anns, a)
