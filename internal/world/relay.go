@@ -377,30 +377,39 @@ func (c *Collector) wakeInBackground(ctx context.Context, ss *Session, dir strin
 	c.trustFolder(dir)
 	cctx, cancel := context.WithTimeout(ctx, wakeTimeout)
 	defer cancel()
-	out, status, err := c.runInTmuxEnv(cctx, wakeName(shortID(ss.SessionID)), dir, c.subagentTmuxArgs(), c.claudeArgv(c.ClaudeBin(), append(c.agentMCPArgs("claude"), "--bg", "--resume", ss.SessionID)...)...)
-	if err != nil || status != 0 {
-		why := paneReason(out)
-		switch {
-		case errors.Is(err, errWakeTimeout):
-			why = "Claude Code ไม่ตอบภายใน 30 วินาที" + optional(" · ", paneReason(out))
-		case err != nil && strings.TrimSpace(out) == "":
-			why = err.Error()
+	flags := c.agentMCPArgs("claude")
+	for {
+		out, status, err := c.runInTmuxEnv(cctx, wakeName(shortID(ss.SessionID)), dir, c.subagentTmuxArgs(), c.claudeArgv(c.ClaudeBin(), append(slices.Clone(flags), "--bg", "--resume", ss.SessionID)...)...)
+		if err != nil || status != 0 {
+			why := paneReason(out)
+			switch {
+			case errors.Is(err, errWakeTimeout):
+				why = "Claude Code ไม่ตอบภายใน 30 วินาที" + optional(" · ", paneReason(out))
+			case err != nil && strings.TrimSpace(out) == "":
+				why = err.Error()
+			}
+			return &APIError{statusShown, "AIAGENT_RESUME_FAILED", "เปิด session ต่อไม่สำเร็จ: " + why}
 		}
-		return &APIError{statusShown, "AIAGENT_RESUME_FAILED", "เปิด session ต่อไม่สำเร็จ: " + why}
-	}
-	m := backgrounded.FindStringSubmatch(out)
-	if m == nil {
-		return &APIError{statusShown, "AIAGENT_RESUME_FAILED", "เปิด session ต่อแล้วแต่ไม่รู้ว่าเป็นงานไหน: " + paneReason(out)}
-	}
-	if m[1] != ss.jobShort() {
+		m := backgrounded.FindStringSubmatch(out)
+		if m == nil {
+			return &APIError{statusShown, "AIAGENT_RESUME_FAILED", "เปิด session ต่อแล้วแต่ไม่รู้ว่าเป็นงานไหน: " + paneReason(out)}
+		}
+		if m[1] == ss.jobShort() {
+			return nil
+		}
 		_, _ = c.Runner.Run(cctx, c.ClaudeBin(), "stop", m[1])
 		_, _ = c.Runner.Run(cctx, c.ClaudeBin(), "rm", m[1])
 		if c.heldElsewhere(ctx, ss, relayName(ss.jobShort())) {
 			return ErrConflict("session นี้เปิดอยู่ใน Claude Code อีกที่ (เทอร์มินัลหรือ VS Code) จึงทำต่อจากที่นี่ไม่ได้ ให้ปิดที่นั่นก่อน หรือส่งจากที่นั่น")
 		}
-		return errCopyOnly
+		if len(flags) == 0 {
+			return errCopyOnly
+		}
+		// a job that was in the background keeps the options it was started
+		// with, and any flag makes the CLI start a copy (2.1.354): once more
+		// without them
+		flags = nil
 	}
-	return nil
 }
 
 // errCopyOnly: the CLI would only start a copy, and no Claude Code process on

@@ -353,7 +353,7 @@ trusted on its own.
     checks every other `/aiagent/api` one answers 401 without a token.
 - **What a phone's token may call** is an allowlist
   (`internal/world/devicegate.go`), like a user token's: sessions (read,
-  message, answer, stop, name, look, model, resume), reviews, the snapshot,
+  message, answer, stop, name, look, model, resume, restart), reviews, the snapshot,
   faces, uploads, its own push registration and the device list. Root's
   vault, updates, CLI updates, provider accounts, policy, room policy (`POST
   /rooms`), Codex model, environments and any route added later answer 403
@@ -495,6 +495,12 @@ trusted on its own.
   id: that reaches sessions of its own room's instance only, and all it can
   do there is lower a raised model to the default. It cannot name the model
   or raise one.
+
+- **Restart on a newer Claude Code** (`POST /sessions/:id/restart`) is stop
+  then resume, with the same commands (argv, no shell string) and one audit
+  record (`aiagent.restart`). Admin and the admin's phone only, as resume is; a
+  user token gets 403. It refuses a session that is working or waiting for an
+  answer, and one the web could not both stop and resume.
 
 ## Accounts
 

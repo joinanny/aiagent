@@ -106,6 +106,25 @@ func TestAnUnlistedSessionIsWokenInTheBackgroundThenAttached(t *testing.T) {
 	}
 }
 
+// A background job keeps the options it was started with: resumed with flags,
+// Claude Code 2.1.354 starts a copy, and without them it continues the session
+// itself. The copy is removed and the session is brought back without flags.
+func TestABackgroundJobIsWokenWithoutFlagsWhenTheyStartACopy(t *testing.T) {
+	e := outboxEnv(t)
+	e.runner.noJob, e.runner.bgKeepsOptions = true, true
+	e.col.AgentMCP = &AgentMCPLaunch{Bin: "/bin/aiagent"}
+	if _, err := e.col.SendToSession(context.Background(), outboxSession, "ทำต่อ"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	runs := strings.Join(claudeRuns(e), "\n")
+	if !strings.Contains(runs, "stop cccc9999") || !strings.Contains(runs, "rm cccc9999") {
+		t.Fatalf("the copy was left behind; claude runs:\n%s", runs)
+	}
+	if timesTyped(e, "ทำต่อ") != 1 {
+		t.Fatal("the message was not typed once into the woken session")
+	}
+}
+
 // When another process has the session open the CLI starts a COPY under a new
 // id and says so. Typing there sends the work to a different CLI than the one
 // the operator picked (owner, 2026-11-24: "บางทีสั่งหน้า web มาส่ง cli คนละตัว").

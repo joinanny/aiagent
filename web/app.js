@@ -2644,7 +2644,7 @@ function renderInspector () {
     const sess = allSessions().find(x => x.sessionId === sel.id)
     if (sess) {
       const tab = st.tab || 'chat'
-      const key = [sess.sessionId, charFor(sess.sessionId), tab, sess.prompt ? sess.prompt.question + sess.prompt.options.length + (sess.prompt.ask ? '|' + sess.prompt.ask.active + (sess.prompt.ask.review ? 'r' : '') + (sess.prompt.ask.questions || []).length + sess.prompt.ask.tabs.map(t => t.answered ? 1 : 0).join('') : '') : '', sess.status, sess.activityType, sess.messageVia, sess.stopVia, sess.live, sess.role, sess.pinnable, sess.pm, sess.model || ''].join('|')
+      const key = [sess.sessionId, charFor(sess.sessionId), tab, sess.prompt ? sess.prompt.question + sess.prompt.options.length + (sess.prompt.ask ? '|' + sess.prompt.ask.active + (sess.prompt.ask.review ? 'r' : '') + (sess.prompt.ask.questions || []).length + sess.prompt.ask.tabs.map(t => t.answered ? 1 : 0).join('') : '') : '', sess.status, sess.activityType, sess.messageVia, sess.stopVia, sess.live, sess.role, sess.pinnable, sess.pm, sess.model || '', sess.cliInstalled, sess.cliRestart].join('|')
       if (tab === 'chat' && st.inspKey === key && box.querySelector('.chatLog')) {
         refreshNotices(sess)
         updateChat()
@@ -4118,11 +4118,31 @@ function userMayPickModel (sess) {
   return !!b.claude
 }
 
+// The session still runs the Claude Code from before an update, so the newer
+// models in the list are unknown to it until it is restarted. The server says
+// whether the web may restart it (cliRestart) and whether it is working.
+function cliStaleNote (sess) {
+  if (!sess.cliOutdated) return null
+  const busy = sess.cliRestart === 'busy'
+  const box = h('div', { class: 'cliStale' }, h('small', { class: 'note' },
+    '🔄 ' + tr('มี Claude Code ใหม่') + ' (' + sess.cliInstalled + ') · ' + tr('session นี้ยังรัน') + ' ' + sess.cliVersion + ' — ' + tr('model ใหม่ใช้ได้หลังเริ่มใหม่')))
+  if (isUser() || sess.readOnly) return box
+  if (!sess.cliRestart) {
+    box.append(h('small', { class: 'note' }, tr('เริ่มใหม่จากเว็บไม่ได้ — ปิดแล้วเปิดใหม่จากที่ที่รันอยู่')))
+    return box
+  }
+  box.append(h('button', { type: 'button', class: 'pill work', disabled: busy, onclick: () => doRestart(sess) }, tr('เริ่มใหม่ด้วยเวอร์ชันใหม่')))
+  if (busy) box.append(h('small', { class: 'note' }, tr('รอให้ทำงานเสร็จก่อน')))
+  return box
+}
+
 function modelRow (sess) {
   const row = h('div', { class: 'modelRow' }, h('span', { class: 'modelChip', title: sess.model || '' }, '🧠 ' + modelName(sess.model)))
   // the model was returned to the session's default (cleared, or work handed in)
   const mr = sess.modelRevert
   if (mr) row.append(h('small', { class: 'note', title: mr.at || '' }, tr('ปรับ model กลับเป็นค่าเริ่มต้น') + ' (' + modelName(mr.from) + ' → ' + modelName(mr.to) + ')' + (mr.applied === 'nextStart' ? ' · ' + tr('มีผลเมื่อเริ่ม session ครั้งถัดไป') : '')))
+  const stale = cliStaleNote(sess)
+  if (stale) row.append(stale)
   if (isUser() && !userMayPickModel(sess)) { row.append(h('small', { class: 'note' }, tr('admin เป็นผู้กำหนด model'))); return row }
   const codex = sess.runtimeType === 'codexCli'
   // Antigravity: never the Claude list, and nothing is typed into its pane
@@ -7075,6 +7095,13 @@ async function resumeToSend (sess) {
 async function doResume (sess) {
   if (!await confirmBox(tr('เปิดต่อ') + ' ' + sess.displayName + '?', tr('จะเปิดบทสนทนานี้ต่อด้วย claude --resume ในโฟลเดอร์เดิม โดยไม่พิมพ์ข้อความใดเข้าไป'), sess.cwd || '', tr('เปิดต่อ'))) return
   act('/sessions/' + encodeURIComponent(sess.sessionId) + '/resume', null, r => (r.state === 'running' ? tr('ทำงานอยู่แล้ว') : tr('เปิดต่อแล้ว')) + ' · ' + sess.displayName)
+}
+
+function doRestart (sess) {
+  return onceFor('restart:' + sess.sessionId, async () => {
+    if (!await confirmBox(tr('เริ่มใหม่ด้วยเวอร์ชันใหม่') + ' · ' + sess.displayName, tr('จะหยุดแล้วเปิดบทสนทนาเดิมต่อด้วย Claude Code เวอร์ชันใหม่ คุยต่อจากจุดเดิมได้ งานเบื้องหลังที่ค้างอยู่จะถูกหยุด'), sess.cwd || '', tr('เริ่มใหม่'))) return
+    await act('/sessions/' + encodeURIComponent(sess.sessionId) + '/restart', null, () => tr('เริ่มใหม่แล้ว') + ' · ' + sess.displayName)
+  })
 }
 
 async function doRunStatus (run, action) {
