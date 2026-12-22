@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/joinanny/aiagent/internal/audit"
 )
@@ -113,7 +114,28 @@ func adminMessage(a AdminAction, bundle string) (string, error) {
 	return strings.Join(lines, "\n"), nil
 }
 
-// dispatchAdminActions runs on the outbox's tick: it sends at most one
+const adminActionTick = 20 * time.Second
+
+// startAdminActions has its own loop: a bundle or a slow room must not hold
+// back the outbox's queued messages.
+func (s *Service) startAdminActions(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(adminActionTick)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if s.Store.Enabled() {
+					s.dispatchAdminActions(ctx)
+				}
+			}
+		}
+	}()
+}
+
+// dispatchAdminActions runs on that tick: it sends at most one
 // approved action, the oldest that can go.
 func (s *Service) dispatchAdminActions(ctx context.Context) {
 	if s.actions == nil || s.OSUsers == nil {
