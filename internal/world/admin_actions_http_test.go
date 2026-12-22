@@ -2,6 +2,7 @@ package world
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,6 +22,10 @@ type actionRoom struct {
 	status    int
 	decisions int
 	bundle    []byte
+	// messages are the bodies posted to its sessions; refuse, when set, is
+	// the code it answers them with
+	messages []string
+	refuse   string
 }
 
 func roomReview(id, branch string) Review {
@@ -34,6 +39,17 @@ func (r *actionRoom) serve(t *testing.T, o *OSUsers, name string) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(q.URL.Path, "/admin-actions/bundle") {
 			_, _ = w.Write(r.bundle)
+			return
+		}
+		if strings.HasSuffix(q.URL.Path, "/message") {
+			b, _ := io.ReadAll(q.Body)
+			if r.refuse != "" {
+				w.WriteHeader(500)
+				_, _ = w.Write([]byte(`{"code":"` + r.refuse + `"}`))
+				return
+			}
+			r.messages = append(r.messages, q.URL.Path+" "+string(b))
+			_, _ = w.Write([]byte(`{"code":"SUCCESS","details":{}}`))
 			return
 		}
 		if q.Method == "GET" {

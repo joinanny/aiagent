@@ -127,6 +127,7 @@ func (s *Service) dispatchAdminActions(ctx context.Context) {
 	}
 	slices.Reverse(list) // oldest first
 	s.pruneBundles(list)
+	s.notifyRooms(ctx, list)
 	var approved []AdminAction
 	for _, a := range list {
 		switch {
