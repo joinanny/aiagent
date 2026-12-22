@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // writeCOCODir lays out a COCO dataset directory like the ones copied to the box.
@@ -238,6 +239,10 @@ func TestQueuedJobOnASwappedServerDatasetFailsAtStart(t *testing.T) {
 	dir := filepath.Join(real, "flare", "coco-v1")
 	os.RemoveAll(dir)
 	os.Symlink(outside, dir)
+	// "running" is set before the runner is called: release only a started one
+	for end := time.Now().Add(5 * time.Second); r.run.started() == 0 && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
 	r.run.releaseAll()
 	got := r.waitState(r.admin, queued.ID, "failed", "succeeded")
 	if got.State != "failed" || !strings.Contains(got.Error, "register it again") {

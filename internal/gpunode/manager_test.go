@@ -102,6 +102,12 @@ func (f *fakeRunner) Remove(_ context.Context, name string) error {
 	return nil
 }
 
+func (f *fakeRunner) started() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.specs)
+}
+
 func (f *fakeRunner) releaseAll() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
