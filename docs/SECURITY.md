@@ -178,6 +178,47 @@ codes and other secrets out of the report; describe how to obtain them instead. 
   neither (and logged): the admin's message or answer to it is never sent to
   a room that merely claims it, and the review is left out of the list.
 
+## Admin actions: merge requests from a room (`internal/world/admin_actions*.go`, `admin*.go`)
+
+A room asks the admin to open and merge a merge request. The room writes its
+own review files, its repository and its branch names, so none of that is
+trusted on its own.
+
+- **Only the admin answers a review.** `POST /reviews/:id/decision` is closed
+  to room users and their phones.
+- **One way to make a request:** the admin's pass of an open room page,
+  accepted by the room, with the commit the admin's screen showed
+  (`expectCommit`). Nothing is made from a room's files, a resend or a second
+  answer. There is no create endpoint.
+- **Allowlist per room.** `<state>/merge-repos.json`, written by the admin:
+  `{"<folder name>": {"project": "group/name", "target": "develop", "rooms": ["gon"]}}`.
+  A repository not listed for that room is refused. The branch must start with
+  `feat/ fix/ chore/ hotfix/ refactor/ docs/`, at most 80 characters.
+- **Two yeses.** Approve, reject and retry are admin only (the web, an admin
+  phone and admin-duty accounts), audited. A lost admin phone can approve until
+  it is revoked.
+- **The main service never runs git in a room's checkout.** The room's own
+  instance, as the room's user, makes a bundle while the branch is still at the
+  reviewed commit. The main service stops reading at 20 MB and keeps the file
+  (`0600`) only when, in a fresh empty bare repository with no system or global
+  configuration and no hooks, its one ref is the recorded branch at the
+  recorded commit. It reads the header only; the pack is checked by git when the
+  admin session fetches it, and a commit id names its content.
+- **The admin session** is the single live, idle Claude Code session of the
+  main service that the admin pinned. It gets a fixed template of checked
+  fields; never a title, summary, session name or path a room wrote. A send that
+  may have typed something is never repeated by the service: the admin sends it
+  again (the text then says to look for an existing branch, MR or merge first) or
+  closes the request with a reason.
+- **Left to trust:** the branch name is readable text; the merge request's
+  number, merge commit and UAT state are what the admin session reports
+  (`aiagent admin-action`, anyone who may write the state directory) and are
+  not checked against GitLab; CI still runs the branch's code.
+- **Back to the room:** fixed words with the repository folder name, branch,
+  review id, MR number, merge commit and UAT state. Never the rejection reason
+  (the room's read-only list shows it). A push to admins' phones carries the
+  room's name, the repository folder name and the branch.
+
 ## What leaves the machine
 
 - **Secrets are stripped** before any conversation text reaches the browser:

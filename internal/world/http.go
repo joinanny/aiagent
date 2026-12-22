@@ -141,6 +141,10 @@ type Service struct {
 	// own; nil asks the OS-user teammates (pm_session.go). Tests replace it.
 	pmRoomOf func(ctx context.Context, sessionID string) string
 
+	// actions is what rooms ask the admin to do next (admin_actions.go)
+	actions *adminActionStore
+	// actionSend keeps sends to the admin one at a time (adminsend.go)
+	actionSend sync.Mutex
 	// OSUsers is set when each user token gets its own OS user (osusers.go).
 	OSUsers *OSUsers
 	// rootClaudeAt is when root's Claude was last made to refresh
@@ -271,6 +275,9 @@ func NewService(store *Store, col *Collector, auditor *audit.Logger) *Service {
 		store.AdminRoom = func(room string) bool {
 			return s.OSUsers != nil && s.Duties.Load()[room] == DutyAdmin
 		}
+	}
+	if col != nil && store != nil {
+		s.actions = &adminActionStore{dir: store.dir, now: col.now}
 	}
 	if col != nil && col.TrustedRoots == nil && store != nil {
 		col.TrustedRoots = func() []string { return LoadTrustedRoots(store.dir) }
@@ -459,7 +466,7 @@ func (s *Service) route(c fiber.Ctx, who Identity) error {
 		path := strings.TrimPrefix(c.Path(), apiPrefix)
 		local := localPath(path)
 		if target != "" && !local {
-			return s.forwardAudited(c, target)
+			return s.forwardToRoom(c, who, target)
 		}
 		// an admin-duty account works from its own room (homePath); every
 		// session on the machine stays in reach through the routing below
@@ -480,7 +487,7 @@ func (s *Service) route(c fiber.Ctx, who Identity) error {
 					s.roomRev.Lock()
 					s.roomRev.at = time.Time{} // the answer changes the list
 					s.roomRev.Unlock()
-					return s.forwardAudited(c, strings.Clone(room))
+					return s.forwardToRoom(c, who, strings.Clone(room))
 				}
 			}
 		}
@@ -752,6 +759,11 @@ func (s *Service) Mount(app *fiber.App) {
 	api.Get("/reviews/:id/code", s.handleReviewCode)
 	api.Post("/reviews/:id/compose", s.handleReviewCompose)
 	api.Post("/reviews/:id/decision", s.handleReviewDecision)
+	api.Get("/admin-actions", s.handleAdminActions)
+	api.Post("/admin-actions/bundle", s.handleAdminActionBundle)
+	api.Post("/admin-actions/:id/approve", s.handleAdminActionApprove)
+	api.Post("/admin-actions/:id/reject", s.handleAdminActionReject)
+	api.Post("/admin-actions/:id/retry", s.handleAdminActionRetry)
 	// anything else under /aiagent stays 404 (never the webinit SPA)
 	app.All("/aiagent/*", hidden)
 }

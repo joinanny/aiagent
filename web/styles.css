@@ -1921,6 +1921,16 @@ button.rtChip:hover { background: #1D2440 }
    when the page is not live (connecting, lost, an error). */
 .conn.ok.live { display: none }
 
+.actionCard { border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: 12px; padding: 10px 12px; margin: 6px 0; display: flex; flex-direction: column; gap: 6px; background: var(--sky3); min-width: 0 }
+.actionCard > b { overflow-wrap: anywhere }
+.actionCard small { color: var(--muted); font-size: 12px }
+.actionCard p { margin: 0; font-size: 13px; overflow-wrap: anywhere }
+.actionCard.done { border-left-color: var(--brand) }
+.actionCard.rejected, .actionCard.superseded { border-left-color: var(--muted); opacity: .75 }
+.actionCard .kv { grid-template-columns: 64px minmax(0, 1fr); gap: 3px 10px }
+.actionCard textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px; border-radius: 8px; background: var(--sky2); border: 1px solid var(--line); color: inherit; font: inherit }
+.actionBtns { display: flex; flex-wrap: wrap; gap: 8px }
+.actionBtns button { min-height: 40px }
 .handOver { border: 1px solid var(--brand); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start }
 
 .promptBox { border: 1px solid var(--amber); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; margin: 8px 0 }

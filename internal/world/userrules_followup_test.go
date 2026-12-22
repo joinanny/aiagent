@@ -129,10 +129,7 @@ func TestRoomLoopRestartsWhenItsRulesChange(t *testing.T) {
 		t.Fatal("no roomrules block")
 	}
 	home, bin := t.TempDir(), t.TempDir()
-	sleepBin, _ := exec.LookPath("sleep")
-	if err := os.Symlink(sleepBin, filepath.Join(bin, "claude")); err != nil {
-		t.Fatal(err)
-	}
+	linkStandInClaude(t, bin)
 	rules := filepath.Join(t.TempDir(), "vibe.md")
 	script := "set -u\n" + m[1] + `
 for i in 1 2 3; do
@@ -145,7 +142,7 @@ for i in 1 2 3; do
 done
 `
 	cmd := exec.Command("bash", "-c", script)
-	cmd.Env = append(os.Environ(), "HOME="+home, "BIN="+bin, "AIAGENT_ROOM_RULES="+rules, "AIAGENT_LOGIN_POLL=0.2")
+	cmd.Env = append(os.Environ(), "HOME="+home, "BIN="+bin, "AIAGENT_TEST_CLAUDE=1", "AIAGENT_ROOM_RULES="+rules, "AIAGENT_LOGIN_POLL=0.2")
 	out := &lockedBuf{}
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Start(); err != nil {

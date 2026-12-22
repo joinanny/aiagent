@@ -416,6 +416,19 @@ func ruleRequestPushItems(rs []RuleRequest) []PushItem {
 	return out
 }
 
+// adminActionPushItems are the merge requests waiting for an admin's approval.
+// They use the review kind, which the app already knows, and name the review
+// page; the text holds only the repository's folder name and the branch.
+func adminActionPushItems(list []AdminAction) []PushItem {
+	var out []PushItem
+	for _, a := range list {
+		if a.Status == actionPending {
+			out = append(out, PushItem{Kind: "review", Key: "aa|" + a.ID, Name: a.Room, Text: pushText("รออนุมัติ MR: " + filepath.Base(a.Repo) + " " + a.Branch), Ref: a.ReviewID})
+		}
+	}
+	return out
+}
+
 // chatTitleText is the chat's title as a push text, or "" when the title is
 // empty or is the name the notification already shows.
 func chatTitleText(ss Session) string {
@@ -806,6 +819,9 @@ func (s *Service) defaultPushSource(ctx context.Context, id Identity) ([]PushIte
 	items := pushItems(snap, rs)
 	if id.Role == RoleAdmin {
 		items = append(items, ruleRequestPushItems(s.ruleRequestsNow())...)
+		if list, err := s.actions.list(); err == nil {
+			items = append(items, adminActionPushItems(list)...)
+		}
 	}
 	return items, nil
 }

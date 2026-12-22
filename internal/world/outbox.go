@@ -381,6 +381,7 @@ func trimErr(s string) string {
 // StartOutbox retries the queue while the service is switched on.
 func (s *Service) StartOutbox(ctx context.Context) {
 	s.startSent(ctx)
+	s.startAdminActions(ctx)
 	go func() {
 		t := time.NewTicker(20 * time.Second)
 		defer t.Stop()

@@ -3,6 +3,16 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.33.1 (2026-12-23)
+
+- fix(security): built with Go 1.26.12 and golang.org/x/net 0.64.0, which fix the known vulnerabilities `govulncheck` reported in `net/http`, `mime/multipart` and `x/net`.
+- test: the checks that were red on every commit are fixed. The relay interop run turns the relay switch on (off by default since 1.32.37), and the room loop tests no longer need a `sleep` that runs under another name.
+
+## v1.33.0 (2026-12-23)
+
+- **Breaking for room users:** `POST /reviews/:id/decision` is admin only (403 `AIAGENT_ADMIN_ONLY`). A room's user and their phone still read a review and compose a reply, but no longer pass it or send it back.
+- feat: requests for the admin (merge requests). The admin's pass of a room's review page records a pending request; a second approval sends the reviewed commit, as a git bundle made by the room, to the one pinned admin session, which reports with `aiagent admin-action done|failed`; the room is told how it ended. Nothing is made until `<state>/merge-repos.json` lists the repository with its rooms. New: `GET /admin-actions`, `POST /admin-actions/:id/(approve|reject|retry)` (audited), a `review` push for a waiting request. Rooms need the same release to make bundles. Decision record: `docs/adr/0005-admin-actions.md`.
+
 ## v1.32.38 (2026-12-23)
 
 - feat(sessions): after Claude Code is updated, a session still running the old version says so under its model, with one button that stops it and brings the same conversation back on the new version (`POST /aiagent/api/sessions/:id/restart`, admin and the admin's phone, audited `aiagent.restart`). It waits while the session is working or has a question open. Installs that do not name the binary by its version (npm) show nothing.

@@ -40,6 +40,10 @@ func TestAdminPhoneMayUseAgentActionsButNotMachineSettings(t *testing.T) {
 		{"POST", "/runs/ENG-1/approve", `{}`},
 		{"POST", "/runs/ENG-1/abort", `{}`},
 		{"GET", "/usage?days=1", ""},
+		{"GET", "/admin-actions", ""},
+		{"POST", "/admin-actions/aa20261222-100000-deadbeef/approve", `{}`},
+		{"POST", "/admin-actions/aa20261222-100000-deadbeef/reject", `{}`},
+		{"POST", "/admin-actions/aa20261222-100000-deadbeef/retry", `{}`},
 	}
 	for _, r := range allowed {
 		if _, _, raw := e.do(t, r[0], apiPrefix+r[1], phone, r[2]); strings.Contains(raw, "AIAGENT_DEVICE_FORBIDDEN") {

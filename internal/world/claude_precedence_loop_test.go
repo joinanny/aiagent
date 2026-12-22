@@ -45,10 +45,7 @@ func TestRoomLoopRestartsWhenItsClaudeAccountChanges(t *testing.T) {
 	}
 	home, bin := t.TempDir(), t.TempDir()
 	// a stand-in named claude: the watcher ends the loop's child by that name
-	sleepBin, _ := exec.LookPath("sleep")
-	if err := os.Symlink(sleepBin, filepath.Join(bin, "claude")); err != nil {
-		t.Fatal(err)
-	}
+	linkStandInClaude(t, bin)
 	creds := filepath.Join(home, ".claude", ".credentials.json")
 	mark := filepath.Join(home, ".claude", ".aiagent-inherited")
 	script := "set -u\n" + m[1] + `
@@ -62,7 +59,7 @@ for i in 1 2 3; do
 done
 `
 	cmd := exec.Command("bash", "-c", script)
-	cmd.Env = append(os.Environ(), "HOME="+home, "BIN="+bin, "AIAGENT_LOGIN_POLL=0.2")
+	cmd.Env = append(os.Environ(), "HOME="+home, "BIN="+bin, "AIAGENT_TEST_CLAUDE=1", "AIAGENT_LOGIN_POLL=0.2")
 	out := &lockedBuf{}
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Start(); err != nil {

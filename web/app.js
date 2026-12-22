@@ -265,7 +265,7 @@ function authHeaders (as) { as = st.as || as; return as ? { 'X-Aiagent-Token': s
 function viewAs (name) {
   st.as = name
   st.snap = null; quotaBaseline = null; st.accSig = ''; st.models = null; st.sel = null
-  st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.revAt = 0; st.taskDetailFor = ''
+  st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.actions = undefined; st.revAt = 0; st.taskDetailFor = ''
   renderRoomChip()
   showPreview()
   $('accountsDlg').close()
@@ -368,7 +368,7 @@ async function poll () {
       st.me = await api('/me')
       if (reloadIfOld(st.me.version)) return
       st.meFor = st.token
-      st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.revAt = 0; st.taskDetailFor = ''
+      st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.actions = undefined; st.revAt = 0; st.taskDetailFor = ''
       showMenu(st.me.role)
       showPreview()
       resetRelayTest() // another identity on this page: nothing of the previous user's relay client stays
@@ -382,6 +382,7 @@ async function poll () {
     if (!st.revAt || Date.now() - st.revAt > 10000) {
       st.revAt = Date.now()
       try { st.reviews = (await api('/reviews')).reviews || [] } catch (e) { /* keep */ }
+      await loadAdminActions()
     }
     await loadBoard()
     render()
@@ -560,8 +561,68 @@ async function reloadReviews () {
   try {
     st.revAt = Date.now()
     st.reviews = (await api('/reviews')).reviews || []
+    await loadAdminActions()
     if (st.snap) render()
   } catch (e) { /* keep last known */ }
+}
+// what rooms ask the admin to do next; a service without it keeps the list empty
+async function loadAdminActions () {
+  try { st.actions = (await api('/admin-actions')).actions || [] } catch (e) { /* keep last known */ }
+}
+// the buttons a request offers: only the admin answers one
+function adminActionButtons (a, userRole) {
+  if (userRole) return []
+  if (a.status === 'pending') return ['approve', 'reject']
+  // an approved one is sent by the service itself; a failed one, or a sent one
+  // never reported, needs a person
+  if (a.status === 'approved') return ['close']
+  return a.status === 'failed' || a.status === 'sent' ? ['retry', 'close'] : []
+}
+function adminActionCard (a) {
+  const words = {
+    pending: tr('รออนุมัติ MR'), approved: tr('อนุมัติแล้ว รอส่งให้ admin'), sent: tr('ส่งให้ session admin แล้ว'),
+    done: tr('เสร็จแล้ว'), failed: tr('ไม่สำเร็จ'), rejected: tr('ไม่อนุมัติแล้ว'), superseded: tr('ถูกแทนที่แล้ว')
+  }
+  const buttons = adminActionButtons(a, isUser())
+  let card = null
+  const answer = (tail, body) => onceFor('action:' + a.id, async () => {
+    if (!await act('/admin-actions/' + a.id + tail, body, res => (words[res.action && res.action.status] || '') + ': ' + a.project + ' · ' + a.branch)) return
+    await loadAdminActions()
+    const now = (st.actions || []).find(x => x.id === a.id)
+    if (now && card.isConnected) card.replaceWith(adminActionCard(now))
+    reloadReviews()
+  })
+  st.rejectDraft = st.rejectDraft || {}
+  const refuse = buttons.find(b => b === 'reject' || b === 'close')
+  const whyLabel = refuse === 'close' ? tr('เหตุผลที่ปิดรายการ') : tr('เหตุผลที่ไม่อนุมัติ')
+  const why = h('textarea', { rows: 2, placeholder: whyLabel, 'aria-label': whyLabel, oninput: e => { st.rejectDraft[a.id] = e.currentTarget.value } })
+  why.value = st.rejectDraft[a.id] || ''
+  const row = (k, v) => v ? [h('dt', null, k), h('dd', { class: 'mono' }, v)] : null
+  card = h('div', { class: 'actionCard ' + a.status },
+    h('b', null, a.repo.split('/').pop() + ' · ' + a.branch),
+    h('small', null, tr('จากห้อง ') + a.room + ' · ' + (words[a.status] || a.status) + ' · ' + ago(a.createdAt)),
+    h('dl', { class: 'kv' }, row('project', a.project), row('target', a.target), row('commit', a.commit),
+      row('MR', a.mrIid ? '!' + a.mrIid : ''), row('merge', a.mergeCommit), row('UAT', a.uat !== 'na' ? a.uat : ''), row('error', a.failCode)),
+    a.reason ? h('p', null, a.reason) : null,
+    a.status === 'approved' && a.waiting ? h('p', null, serverText(a.waiting)) : null,
+    refuse ? why : null,
+    buttons.length ? h('div', { class: 'actionBtns' },
+      buttons.includes('approve') ? h('button', { type: 'button', class: 'pri', onclick: () => answer('/approve', { commit: a.commit }) }, tr('อนุมัติ MR')) : null,
+      refuse ? h('button', { type: 'button', class: 'warn', onclick: () => {
+        if (!why.value.trim()) { why.focus(); toast(tr('ใส่เหตุผลก่อน'), true); return }
+        answer('/reject', { reason: why.value.trim() })
+      } }, refuse === 'close' ? tr('ปิดรายการ') : tr('ไม่อนุมัติ')) : null,
+      buttons.includes('retry') ? h('button', { type: 'button', class: 'ghost', onclick: async () => {
+        if (!await confirmBox(tr('ส่งคำสั่งอีกครั้ง?'), tr('admin session อาจได้รับคำสั่งเดิมไปแล้ว คำสั่งรอบใหม่จะบอกให้ตรวจ branch, MR และการ merge ที่มีอยู่ก่อนทำ'), a.project + ' · ' + a.branch + ' · ' + a.commit, tr('ส่งอีกครั้ง'))) return
+        answer('/retry', {})
+      } }, tr('ส่งอีกครั้ง')) : null) : null)
+  return card
+}
+// what an answered review says about its merge request
+function decisionNote (res) {
+  const a = res && res.adminAction
+  if (!a) return ''
+  return a.id ? tr('สร้างรายการรออนุมัติ MR แล้ว') : tr('review ผ่านแล้ว แต่ไม่มีรายการ MR: ') + serverText(a.reason)
 }
 async function refreshTasks () {
   if (!st.token || isUser()) return
@@ -4415,7 +4476,12 @@ function reviewList (inPop) {
       h('small', null, (r.owner ? tr('จากห้อง ') + r.owner + ' · ' : '') + (sess ? sess.displayName : r.runtime === 'codexCli' ? 'Codex' : tr('ไม่ระบุ session')) + ' · ' + ago(r.createdAt)),
       r.summary ? h('p', null, r.summary) : null)
   }
+  const actions = st.actions || []
+  const waiting = actions.filter(a => ['pending', 'approved', 'sent', 'failed'].includes(a.status))
+  const finished = actions.filter(a => !waiting.includes(a)).slice(0, 3)
   return h('div', { class: 'revList' },
+    actions.length ? h('h3', null, tr('คำขอให้ admin ทำต่อ')) : null,
+    waiting.map(a => adminActionCard(a)), finished.map(a => adminActionCard(a)),
     h('h3', null, tr('งานรอตรวจ (') + open.length + ')' + (inPop ? '' : tr(' · ห้องทดสอบ'))),
     open.length ? open.map(row) : h('p', { class: 'note' }, tr('ยังไม่มีหน้าตรวจงาน — ให้ agent สร้างหน้า HTML สรุปงานแล้วรัน: aiagent review --title "…" page.html')),
     recent.length ? h('h3', null, tr('ตรวจแล้วล่าสุด')) : null, recent.map(row))
@@ -4534,6 +4600,11 @@ async function openReview (id) {
     ? '⚠ ' + e.message
     : tr('❌ ส่งไม่สำเร็จ: ') + e.message + tr(' — งานยังไม่ถูกปิด กดส่งใหม่ หรือคัดลอกแล้ววางเองได้')
   const sendingText = tr('กำลังส่งให้ agent… (ถ้าต้องเปิด session ต่ออาจใช้ครึ่งนาที)')
+  // the commit this dialog shows: a pass asks for the merge of this one only
+  const shownCommit = r.code ? r.code.commit : ''
+  const action = (st.actions || []).find(a => a.reviewId === r.id)
+  // after an answer: say what became of the merge request
+  const withNote = (msg, res) => decisionNote(res) ? msg + ' · ' + decisionNote(res) : msg
   let busy = false
   let items = null
   let confirmed = false
@@ -4646,11 +4717,11 @@ async function openReview (id) {
     sends.forEach(b => { b.disabled = true })
     if (sendIt) showSend(sendingText, 'busy')
     try {
-      const res = await call('/decision', { decision, note: noteText(), send: sendIt })
+      const res = await call('/decision', { decision, note: noteText(), send: sendIt, expectCommit: shownCommit })
       out.hidden = false
       out.textContent = res.reply
       if (!sendIt) copyText(res.reply, { textContent: '' })
-      const msg = sendIt ? sentText(res) : tr('คัดลอกข้อความตอบกลับแล้ว — วางใน session ได้เลย')
+      const msg = withNote(sendIt ? sentText(res) : tr('คัดลอกข้อความตอบกลับแล้ว — วางใน session ได้เลย'), res)
       showSend(msg, 'ok')
       toast(msg)
       refreshReviews()
@@ -4774,7 +4845,7 @@ async function openReview (id) {
     try {
       let res
       try {
-        res = await call('/decision', { items, note: noteText(), send: sendIt })
+        res = await call('/decision', { items, note: noteText(), send: sendIt, expectCommit: shownCommit })
       } catch (refused) {
         if (!sendIt || refused.code !== 'AIAGENT_REVIEW_UNCONFIRMED') throw refused
         res = await sendAgain(refused.message)
@@ -4787,6 +4858,7 @@ async function openReview (id) {
       let msg
       if (sendIt) msg = sentText(res)
       else { copyText(res.reply, { textContent: '' }); msg = tr('คัดลอกข้อความตอบกลับแล้ว — วางใน session ได้เลย') }
+      msg = withNote(msg, res)
       showSend(msg, 'ok')
       toast(msg)
       refreshReviews()
@@ -4828,7 +4900,8 @@ async function openReview (id) {
   // is a second, separate act: approving answers the room and nothing more.
   const adminSess = isUser() ? [] : st.snap.sessions.filter(x => (x.role === 'admin' || x.protected) && x.live && x.messageVia)
   let handOver = null
-  if (r.owner && r.status === 'approved' && adminSess.length) {
+  // a recorded request replaces the hand-over: two ways would push twice
+  if (r.owner && r.status === 'approved' && adminSess.length && !action) {
     const pick = h('select', { 'aria-label': tr('session ของ admin') }, ...adminSess.map(x => h('option', { value: x.sessionId }, x.displayName)))
     handOver = h('div', { class: 'handOver' },
       h('b', null, tr('ส่งต่อให้ session admin')),
@@ -4851,19 +4924,22 @@ async function openReview (id) {
       r.supersededBy ? h('dd', null, h('button', { type: 'button', class: 'ghost revLink', onclick: () => openReview(r.supersededBy) }, reviewTitleOf(r.supersededBy))) : null,
       r.cwd ? h('dt', null, tr('โฟลเดอร์')) : null, r.cwd ? h('dd', { class: 'mono' }, r.cwd) : null,
       r.sessionId ? h('dt', null, tr('session')) : null, r.sessionId ? h('dd', { class: 'mono' }, r.sessionId.slice(0, 8)) : null,
+      r.code ? h('dt', null, 'commit') : null, r.code ? h('dd', { class: 'mono' }, (r.code.branch ? r.code.branch + ' · ' : '') + shownCommit) : null,
       r.sentAt ? h('dt', null, tr('ส่งให้ agent')) : null,
       r.sentAt ? h('dd', null, fmtTime(r.sentAt) + ' · ' + (r.sentVia === 'queued' ? tr('รอส่งเมื่อ agent ว่าง') : tr('ส่ง agent แล้ว') + (r.delivery === 'acked' ? tr(' · ได้รับแล้ว') : r.delivery === 'held' ? tr(' · อยู่ในคิวของ agent แล้ว') : r.delivery === 'unknown' ? tr(' · ยังไม่ยืนยันว่าถึง agent') : ''))) : null),
     r.summary ? h('p', null, r.summary) : null,
+    action ? adminActionCard(action) : null,
     reviewRounds(r),
     status,
-    note,
-    picRow,
-    itemsBox,
-    legacyBox,
+    // a room's user may read a review but not answer it: only the admin passes or sends one back
+    isUser() ? h('p', { class: 'note' }, tr('ดูได้อย่างเดียว — admin เป็นผู้ตรวจและกดผ่าน ถ้ามีคำถามหรือต้องการแก้ให้บอก agent ในห้องของตัวเอง')) : note,
+    isUser() ? null : picRow,
+    isUser() ? null : itemsBox,
+    isUser() ? null : legacyBox,
     sendState,
     handOver,
-    canSend ? null : h('p', { class: 'note' }, cantSendWhy),
-    unconfirmed ? h('div', { class: 'revBtns' }, h('button', { type: 'button', class: 'warn', onclick: e => { const btn = e.currentTarget; onceFor('review:' + r.id, async () => {
+    canSend || isUser() ? null : h('p', { class: 'note' }, cantSendWhy),
+    unconfirmed && !isUser() ? h('div', { class: 'revBtns' }, h('button', { type: 'button', class: 'warn', onclick: e => { const btn = e.currentTarget; onceFor('review:' + r.id, async () => {
       btn.disabled = true
       try {
         const res = await sendAgain(tr('ผลตรวจนี้พิมพ์ให้ agent ไปแล้วแต่ยังไม่ยืนยันว่าถึง ถ้าเปิดดูแล้วไม่ถึงให้กด "ส่งซ้ำ"'))
@@ -4873,7 +4949,7 @@ async function openReview (id) {
         toast(failText(err), true)
       } finally { btn.disabled = false }
     }) } }, tr('ส่งซ้ำ'))) : null,
-    canSend && !(sess && sess.live) ? h('p', { class: 'note' }, tr('session นี้ไม่ได้รันอยู่ — กดส่งแล้ว aiagent จะเปิด session ต่อ (claude --resume) ในโฟลเดอร์ของมันแล้วพิมพ์ข้อความให้')) : null,
+    canSend && !isUser() && !(sess && sess.live) ? h('p', { class: 'note' }, tr('session นี้ไม่ได้รันอยู่ — กดส่งแล้ว aiagent จะเปิด session ต่อ (claude --resume) ในโฟลเดอร์ของมันแล้วพิมพ์ข้อความให้')) : null,
     out].filter(Boolean))
   paint()
   try {
@@ -4952,7 +5028,7 @@ function signOut () {
   st.me = null
   st.meFor = '' // signing in again with the same token must load /me again (it was left set, so st.me stayed null)
   st.snap = null
-  st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.revAt = 0; st.taskDetailFor = ''
+  st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.actions = undefined; st.revAt = 0; st.taskDetailFor = ''
   safeSet(tokenKey, '')
   safeSet(roleKey, '')
   showMenu('')
@@ -8621,7 +8697,7 @@ function renderTaskReview () {
     st.rvKey = ''
     // users have no task board: their review tab is the pages agents filed
     if (isUser()) { box.replaceChildren(reviewList(true)); return }
-    box.replaceChildren(pages.length ? reviewList(false) : '', h('div', { class: 'tasksEmpty' }, tr('ระบบงานยังไม่เปิดบนเครื่องนี้ — อัปเดต aiagent แล้ว restart service')))
+    box.replaceChildren(pages.length || (st.actions || []).length ? reviewList(false) : '', h('div', { class: 'tasksEmpty' }, tr('ระบบงานยังไม่เปิดบนเครื่องนี้ — อัปเดต aiagent แล้ว restart service')))
     return
   }
   const byNew = (a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)
@@ -8636,7 +8712,7 @@ function renderTaskReview () {
   // The diff is read from git, so it is fetched when the task changes and
   // while a second opinion is on its way — not on every poll.
   if (cur && !st.rvLoading && (st.rvFor !== want || running)) loadTaskReview(want, cur.taskId)
-  const key = JSON.stringify([waiting.map(t => [t.taskId, t.title]), done.map(t => t.taskId), pages.map(r => [r.id, r.title]), st.rvOpen, st.rvErr, have, running && ago(have.advisory.at)])
+  const key = JSON.stringify([waiting.map(t => [t.taskId, t.title]), done.map(t => t.taskId), pages.map(r => [r.id, r.title]), st.actions, st.rvOpen, st.rvErr, have, running && ago(have.advisory.at)])
   if (key === st.rvKey && box.childElementCount) return
   st.rvKey = key
   const card = t => h('button', {
@@ -8650,7 +8726,7 @@ function renderTaskReview () {
   const list = h('div', { class: 'rvList' },
     h('h2', null, tr('รอคุณตรวจ (') + (waiting.length + pages.length) + ')'),
     waiting.length ? waiting.map(card) : pages.length ? null : h('div', { class: 'tasksEmpty' }, tr('ไม่มีงานรอตรวจ — งานจะมาที่นี่เมื่อ agent รายงานว่าเสร็จและระบบตรวจขั้นแรกผ่าน')),
-    pages.length ? reviewList(false) : null,
+    pages.length || (st.actions || []).length ? reviewList(false) : null,
     done.length ? h('h3', null, tr('อนุมัติแล้วล่าสุด')) : null,
     done.map(card))
   let detail
