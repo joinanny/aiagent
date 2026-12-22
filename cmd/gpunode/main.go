@@ -7,6 +7,7 @@
 //	gpunode user revoke <id>
 //	gpunode quota set [--gpu-min N] [--vram-mib N] [--images N] <id|name>
 //	gpunode serve [--addr 127.0.0.1:8790] [--reserve-mib 3072] [--disk-path /mnt/c] [--dataset-root DIR]...
+//	gpunode dataset convert-yolo --src DIR --dst DIR [--box-lines skip-image|rect|skip]
 //
 // serve listens on loopback only; the team reaches it through cloudflared.
 // See docs/GPUNODE.md.
@@ -40,7 +41,7 @@ func main() {
 	}
 }
 
-const usage = "usage: gpunode init | admin rotate | user add <name> | user list | user revoke <id> | quota set [--gpu-min N] [--vram-mib N] [--images N] <user> | serve [--addr 127.0.0.1:8790]"
+const usage = "usage: gpunode init | admin rotate | user add <name> | user list | user revoke <id> | quota set [--gpu-min N] [--vram-mib N] [--images N] <user> | serve [--addr 127.0.0.1:8790] | dataset convert-yolo --src DIR --dst DIR"
 
 func defaultStateDir() string {
 	if d := os.Getenv("XDG_STATE_HOME"); d != "" {
@@ -73,7 +74,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New(usage)
 	}
 	cmd, rest := args[0], args[1:]
-	if cmd == "user" || cmd == "quota" || cmd == "admin" {
+	if cmd == "user" || cmd == "quota" || cmd == "admin" || cmd == "dataset" {
 		if len(rest) == 0 {
 			return errors.New(usage)
 		}
@@ -95,8 +96,23 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	cpus := fs.Int("container-cpus", 8, "CPUs per container")
 	var dataRoots roots
 	fs.Var(&dataRoots, "dataset-root", "directory under which the admin may register server datasets (repeatable)")
+	srcDir := fs.String("src", "", "convert-yolo: YOLO dataset directory (data.yaml, images/, labels/)")
+	dstDir := fs.String("dst", "", "convert-yolo: new COCO directory (must not exist or be empty)")
+	boxLines := fs.String("box-lines", gpunode.BoxLinesSkipImage, "convert-yolo: box-only lines: skip-image, rect or skip")
 	if err := fs.Parse(rest); err != nil {
 		return err
+	}
+	if cmd == "dataset convert-yolo" {
+		if fs.NArg() != 0 {
+			return errors.New("usage: gpunode dataset convert-yolo --src DIR --dst DIR [--box-lines skip-image|rect|skip]")
+		}
+		rep, err := gpunode.ConvertYOLO(*srcDir, *dstDir, gpunode.YOLOOptions{BoxLines: *boxLines})
+		printYOLOReport(out, rep)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "wrote %s\n", *dstDir)
+		return nil
 	}
 	st, err := openStore(*state)
 	if err != nil {
@@ -199,6 +215,24 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New(usage)
 	}
 	return nil
+}
+
+func printYOLOReport(out io.Writer, r gpunode.YOLOReport) {
+	if r.Source == "" {
+		return
+	}
+	fmt.Fprintf(out, "source %s\nclasses: %s\n", r.Source, strings.Join(r.Classes, ", "))
+	for _, name := range []string{"train", "valid", "test"} {
+		if sp, ok := r.Splits[name]; ok {
+			fmt.Fprintf(out, "%s: %d images, %d annotations, %d background\n", name, sp.Images, sp.Annotations, sp.Background)
+		}
+	}
+	fmt.Fprintf(out, "images linked %d, copied %d\n", r.Linked, r.Copied)
+	fmt.Fprintf(out, "box-only lines %d (%s), images dropped for them %d\n", r.BoxLines, r.BoxLinesMode, r.DroppedImages)
+	fmt.Fprintf(out, "bad lines %d, bad images %d, label files without image %d\n", r.BadLines, r.BadImages, r.MissingImages)
+	for _, p := range r.Problems {
+		fmt.Fprintf(out, "  %s\n", p)
+	}
 }
 
 func checkLoopback(addr string) error {

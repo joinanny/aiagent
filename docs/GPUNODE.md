@@ -77,7 +77,7 @@ Each root is resolved through its symlinks at start; a missing root stops
   each with `_annotations.coco.json` with categories (`test/` optional). The
   annotations are read through `os.Root`. Only the annotation files are
   checked, not every image. A YOLO layout (`data.yaml`, `images/`, `labels/`)
-  is refused.
+  is refused; convert it first (below).
 - It becomes a dataset of the admin's workspace: `dataset_list` shows its
   `path`, and `train_submit` with the admin token uses it. The job mounts the
   directory read-only at `/data`; nothing is copied. The path is resolved
@@ -88,6 +88,36 @@ Each root is resolved through its symlinks at start; a missing root stops
   they call it, and cannot see or train on the admin's datasets. There is no
   way to hand a server dataset to a user: models trained on it are the
   admin's.
+
+### Convert a YOLO-seg dataset
+
+Run on the box by the admin (it is not an MCP tool):
+
+```sh
+gpunode dataset convert-yolo --src ~/data/datasets/seg-r1/flare-color \
+  --dst ~/data/coco/seg-r1-flare-color [--box-lines skip-image|rect|skip]
+```
+
+- Reads `data.yaml` (`train:`, `val:`, optional `test:`, `names:` as a
+  `N: name` map, a `- name` list or `[a, b]`, optional `nc:`; `path:` is
+  ignored and the split directories are taken relative to `--src`). Labels
+  come from the matching `labels/` directory.
+- Writes `train/`, `valid/` (from `val`) and `test/`, each with the images and
+  `_annotations.coco.json`: polygons in pixels (image size read from the
+  jpg/png header), bbox, area, `iscrowd` 0, category ids 0..N-1 in `names`
+  order. An image without a label file is kept as a background image.
+- Box-only lines (`cls cx cy w h`) have no shape. `skip-image` (default)
+  leaves out every image that has one, so no rectangle is taught as a mask and
+  no labelled object is taught as background; `rect` keeps them as rectangle
+  polygons; `skip` drops the line only.
+- Bad lines (class out of range, not numbers, odd count, outside 0..1, no
+  area), unreadable or symlinked images and label files without an image are
+  skipped and listed; the counts are printed and saved in
+  `convert_report.json`.
+- Images are hard-linked when `--dst` is on the same filesystem (no extra
+  disk), else copied. `--src` is never written. `--dst` must not exist or be
+  empty and must not be inside `--src`. The output is built beside `--dst`,
+  checked like `dataset_register` checks it, and only then renamed into place.
 
 ## Add a teammate
 
