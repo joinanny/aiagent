@@ -3,6 +3,10 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.36.0 (2026-12-23)
+
+- change(reviews): the Review tab lists only what still waits: pages to check and requests for the admin that have not ended. Finished work leaves the list; "All" in the new choice above it shows everything again, for the admin and a room's user.
+
 ## v1.35.2 (2026-12-23)
 
 - fix(admin-actions): with several admin sessions pinned, approved requests waited for ever. The admin now chooses once, in the Review list, which pinned session takes them (`POST /aiagent/api/admin-actions/session`, admin only, audited); the choice follows the session through a resume, and no other session takes its place when it is off.

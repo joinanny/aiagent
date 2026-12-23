@@ -160,11 +160,44 @@ func TestAdminActionsInBrowser(t *testing.T) {
 	p.waitFor(t, "the UAT choice kept", fmt.Sprintf("(st.actions || []).some(a => a.reviewId === %q && a.status === 'approved' && a.deployUat)", late.ID))
 	p.eval(t, "$('reviewDlg').close(), true", nil)
 
+	// what ended is out of the list until "All" is chosen, and out again after
+	choose := func(who, value string) {
+		t.Helper()
+		p.eval(t, fmt.Sprintf(`(() => { const s = document.querySelector('#review .revFilter'); s.value = %q; s.dispatchEvent(new Event('change')); return true })()`, value), nil)
+		p.waitFor(t, who+": the choice "+value, fmt.Sprintf("document.querySelector('#review .revFilter').value === %q", value))
+	}
+	history := func(who string) {
+		t.Helper()
+		shown := func(want bool) {
+			t.Helper()
+			p.waitFor(t, fmt.Sprintf("%s: finished work shown = %v", who, want),
+				fmt.Sprintf("!!document.querySelector('#review .revItem.approved') === %v && !!document.querySelector('#review .actionCard.rejected') === %v", want, want))
+		}
+		shown(false)
+		shot(who + "-waiting-only")
+		choose(who, "all")
+		shown(true)
+		// a poll without news leaves the choice alone, or an open one would shut
+		p.eval(t, "window.revSel = document.querySelector('#review .revFilter'), render(), render(), true", nil)
+		var same bool
+		p.eval(t, "window.revSel === document.querySelector('#review .revFilter')", &same)
+		if !same {
+			t.Errorf("%s: a refresh without news replaced the choice", who)
+		}
+		fits(who + ", all")
+		shot(who + "-all")
+		choose(who, "open")
+		shown(false)
+	}
+	p.eval(t, "setView('review'), true", nil)
+	history("owner-desktop")
+
 	width(390, 844)
 	p.eval(t, "setView('review'), true", nil)
 	p.waitFor(t, "the list", "document.querySelector('.actionCard')")
 	fits("owner list, phone")
 	shot("owner-list-phone")
+	history("owner-phone")
 	p.eval(t, fmt.Sprintf("openReview(%q), true", page.ID), nil)
 	p.waitFor(t, "its card", "$('reviewDlg').open && $('reviewSide').querySelector('.actionCard')?.offsetHeight > 0")
 	p.eval(t, "$('reviewSide').querySelector('.actionCard').scrollIntoView({ block: 'center' }), true", nil)
@@ -182,6 +215,7 @@ func TestAdminActionsInBrowser(t *testing.T) {
 		if n != 0 {
 			t.Errorf("%s: a user sees %d controls on the cards", name, n)
 		}
+		history("user-" + name)
 		fits("user list, " + name)
 		shot("user-list-" + name)
 		p.eval(t, fmt.Sprintf("openReview(%q), true", page.ID), nil)
