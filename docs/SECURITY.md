@@ -189,7 +189,9 @@ trusted on its own.
 - **One way to make a request:** the admin's pass of an open room page,
   accepted by the room, with the commit the admin's screen showed
   (`expectCommit`). Nothing is made from a room's files, a resend or a second
-  answer. There is no create endpoint.
+  answer. `POST /admin-actions` makes one for a page already passed: it is the
+  admin's own press with the commit shown, never a room's word, and the second
+  approval still follows.
 - **Allowlist per room.** `<state>/merge-repos.json`, written by the admin:
   `{"<folder name>": {"project": "group/name", "target": "develop", "rooms": ["gon"]}}`.
   A repository not listed for that room is refused. The branch must start with

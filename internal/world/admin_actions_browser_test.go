@@ -7,6 +7,7 @@
 package world
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -137,6 +138,26 @@ func TestAdminActionsInBrowser(t *testing.T) {
 	nextWrite(e)
 	p.eval(t, "$('confirmOk').click(), true", nil)
 	statusIs(failed.ID, "approved")
+
+	// a page passed earlier without a request: asked for here, then approved
+	// with a UAT deploy
+	late := file("feat/passed-before-requests-existed")
+	if _, _, err := inst.col.DecideReview(context.Background(), late.ID, "approve", "", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.forgetRoomReviews()
+	p.eval(t, "$('reviewDlg').close(), st.revAt = 0, reloadReviews()", nil)
+	p.waitFor(t, "the passed page", fmt.Sprintf("(st.reviews || []).some(r => r.id === %q && r.status === 'approved')", late.ID))
+	p.eval(t, fmt.Sprintf("openReview(%q), true", late.ID), nil)
+	p.waitFor(t, "one way to ask", "[...$('reviewSide').querySelectorAll('.handOver')].filter(x => x.offsetParent).length === 1")
+	shot("owner-ask-merge-desktop")
+	click("#reviewSide", "Make the request")
+	p.waitFor(t, "its card in the dialog", "$('reviewSide').querySelector('.actionCard .uatPick input')")
+	p.eval(t, "$('reviewSide').querySelector('.uatPick input').click(), true", nil)
+	shot("owner-approve-uat-desktop")
+	click("#reviewSide", "Approve the MR")
+	p.waitFor(t, "the UAT choice kept", fmt.Sprintf("(st.actions || []).some(a => a.reviewId === %q && a.status === 'approved' && a.deployUat)", late.ID))
+	p.eval(t, "$('reviewDlg').close(), true", nil)
 
 	width(390, 844)
 	p.eval(t, "setView('review'), true", nil)

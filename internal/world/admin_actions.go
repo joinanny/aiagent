@@ -89,6 +89,8 @@ type AdminAction struct {
 	MRIID          int        `json:"mrIid,omitempty"`
 	MergeCommit    string     `json:"mergeCommit,omitempty"`
 	UAT            string     `json:"uat"` // na | pending | passed | failed
+	// DeployUAT: the admin asked for a UAT deploy after the merge.
+	DeployUAT      bool       `json:"deployUat,omitempty"`
 	FailCode       string     `json:"failCode,omitempty"`
 	ResultAt       *time.Time `json:"resultAt,omitempty"`
 	RoomNotifiedAt *time.Time `json:"roomNotifiedAt,omitempty"`
@@ -339,12 +341,12 @@ func (st *adminActionStore) change(id string, from []string, fn func(*AdminActio
 }
 
 // approve takes the commit the admin saw, so what is approved is what was shown.
-func (st *adminActionStore) approve(id, commit, by string) (AdminAction, error) {
+func (st *adminActionStore) approve(id, commit, by string, uat ...bool) (AdminAction, error) {
 	return st.change(id, []string{actionPending}, func(a *AdminAction, now time.Time) error {
 		if commit != a.Commit {
 			return &APIError{409, "AIAGENT_ACTION_COMMIT", "commit ไม่ตรงกับรายการ โหลดหน้าใหม่แล้วตรวจอีกครั้ง"}
 		}
-		a.Status, a.DecidedAt, a.DecidedBy = actionApproved, &now, by
+		a.Status, a.DecidedAt, a.DecidedBy, a.DeployUAT = actionApproved, &now, by, len(uat) > 0 && uat[0]
 		return nil
 	})
 }

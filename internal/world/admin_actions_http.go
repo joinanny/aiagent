@@ -8,6 +8,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -83,7 +84,7 @@ func (s *Service) forwardToRoom(c fiber.Ctx, who Identity, room string) error {
 	if !pass.approves(judged) {
 		return nil
 	}
-	note := s.requestMerge(c, room, page, pass.ExpectCommit)
+	note := s.requestMerge(c, room, page, "open", pass.ExpectCommit)
 	b, err := json.Marshal(note)
 	if err != nil {
 		return nil
@@ -95,13 +96,48 @@ func (s *Service) forwardToRoom(c fiber.Ctx, who Identity, room string) error {
 	return nil
 }
 
+// handleAdminActionRequest makes the request of a page that was passed before
+// (its pass made none). The press is the admin's own, so it is the same act
+// as the pass: the room's word that the page is approved gives nothing by
+// itself, and the second approval still follows.
+func (s *Service) handleAdminActionRequest(c fiber.Ctx) error {
+	if identity(c).Role != RoleAdmin {
+		return c.Status(fiber.StatusForbidden).JSON(failEnv("AIAGENT_ADMIN_ONLY", "ต้องใช้ token ของ admin"))
+	}
+	var body struct {
+		ReviewID string `json:"reviewId"`
+		Commit   string `json:"commit"`
+	}
+	if err := c.Bind().Body(&body); err != nil {
+		return badActionBody(c)
+	}
+	return s.mutate(c, "aiagent.adminActionRequest", []string{body.ReviewID, body.Commit}, func() (any, error) {
+		defer s.Collector.lockSend("adminAction:" + body.ReviewID)()
+		s.forgetRoomReviews()
+		list, owner := s.roomReviews(c.Context())
+		var page *Review
+		for _, r := range list {
+			if r.ID == body.ReviewID {
+				page = &r
+			}
+		}
+		note := s.requestMerge(c, owner[body.ReviewID], page, "approved", body.Commit)
+		if why, ok := note["reason"].(string); ok {
+			return nil, ErrConflict(why)
+		}
+		return note, nil
+	})
+}
+
 // requestMerge records the passed page and says what the web shows: the new
 // record's id, or why there is none. The pass stands either way.
-func (s *Service) requestMerge(c fiber.Ctx, room string, page *Review, expect string) fiber.Map {
+func (s *Service) requestMerge(c fiber.Ctx, room string, page *Review, status, expect string) fiber.Map {
 	switch {
 	case page == nil:
 		return fiber.Map{"reason": "อ่านหน้าตรวจจากห้องไม่ได้"}
-	case page.Status != "open":
+	case page.Status != status && status == "approved":
+		return fiber.Map{"reason": "หน้านี้ยังไม่ผ่านการตรวจ"}
+	case page.Status != status:
 		return fiber.Map{"reason": "หน้านี้ถูกตอบไปก่อนแล้ว"}
 	case page.Code == nil:
 		return fiber.Map{"reason": "หน้านี้ไม่ได้ผูกกับ commit (agent ส่งโดยไม่มี --repo)"}
@@ -170,12 +206,13 @@ func badActionBody(c fiber.Ctx) error {
 func (s *Service) handleAdminActionApprove(c fiber.Ctx) error {
 	var body struct {
 		Commit string `json:"commit"`
+		UAT    bool   `json:"uat"`
 	}
 	if err := c.Bind().Body(&body); err != nil {
 		return badActionBody(c)
 	}
-	return s.answerAction(c, "aiagent.adminActionApprove", []string{body.Commit}, func(id string) (AdminAction, error) {
-		return s.actions.approve(id, body.Commit, subject(c))
+	return s.answerAction(c, "aiagent.adminActionApprove", []string{body.Commit, strconv.FormatBool(body.UAT)}, func(id string) (AdminAction, error) {
+		return s.actions.approve(id, body.Commit, subject(c), body.UAT)
 	})
 }
 

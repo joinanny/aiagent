@@ -272,3 +272,17 @@ func TestBundlesOfFinishedActionsAreRemoved(t *testing.T) {
 		t.Fatalf("bundle kept: %v", err)
 	}
 }
+
+// The UAT deploy is the admin's own choice at approval, sent as fixed words.
+func TestTheAdminMayAskForAUATDeploy(t *testing.T) {
+	a := AdminAction{ID: "aa20261223-000000-0000000a", Project: "team/aiagent", Branch: "feat/x", Commit: actionCommit, Target: "develop", ReviewID: actionReview}
+	text, err := adminMessage(a, "/b")
+	if err != nil || strings.Contains(text, uatLine) || !strings.Contains(text, "--uat pending|na") {
+		t.Fatalf("without UAT: %v\n%s", err, text)
+	}
+	a.DeployUAT = true
+	text, err = adminMessage(a, "/b")
+	if err != nil || !strings.Contains(text, uatLine) || !strings.Contains(text, "--uat passed|failed") || !strings.Contains(uatLine, "ห้ามแตะ Production") {
+		t.Fatalf("with UAT: %v\n%s", err, text)
+	}
+}

@@ -598,6 +598,7 @@ function adminActionCard (a) {
   const why = h('textarea', { rows: 2, placeholder: whyLabel, 'aria-label': whyLabel, oninput: e => { st.rejectDraft[a.id] = e.currentTarget.value } })
   why.value = st.rejectDraft[a.id] || ''
   const row = (k, v) => v ? [h('dt', null, k), h('dd', { class: 'mono' }, v)] : null
+  const uat = h('input', { type: 'checkbox' })
   card = h('div', { class: 'actionCard ' + a.status },
     h('b', null, a.repo.split('/').pop() + ' · ' + a.branch),
     h('small', null, tr('จากห้อง ') + a.room + ' · ' + (words[a.status] || a.status) + ' · ' + ago(a.createdAt)),
@@ -605,9 +606,11 @@ function adminActionCard (a) {
       row('MR', a.mrIid ? '!' + a.mrIid : ''), row('merge', a.mergeCommit), row('UAT', a.uat !== 'na' ? a.uat : ''), row('error', a.failCode)),
     a.reason ? h('p', null, a.reason) : null,
     a.status === 'approved' && a.waiting ? h('p', null, serverText(a.waiting)) : null,
+    a.deployUat ? h('p', null, tr('สั่ง deploy ขึ้น UAT หลัง merge ด้วย')) : null,
+    buttons.includes('approve') ? h('label', { class: 'uatPick' }, uat, tr('หลัง merge ให้ deploy ขึ้น UAT ด้วย')) : null,
     refuse ? why : null,
     buttons.length ? h('div', { class: 'actionBtns' },
-      buttons.includes('approve') ? h('button', { type: 'button', class: 'pri', onclick: () => answer('/approve', { commit: a.commit }) }, tr('อนุมัติ MR')) : null,
+      buttons.includes('approve') ? h('button', { type: 'button', class: 'pri', onclick: () => answer('/approve', { commit: a.commit, uat: uat.checked }) }, tr('อนุมัติ MR')) : null,
       refuse ? h('button', { type: 'button', class: 'warn', onclick: () => {
         if (!why.value.trim()) { why.focus(); toast(tr('ใส่เหตุผลก่อน'), true); return }
         answer('/reject', { reason: why.value.trim() })
@@ -4914,10 +4917,26 @@ async function openReview (id) {
   // is a second, separate act: approving answers the room and nothing more.
   const adminSess = isUser() ? [] : st.snap.sessions.filter(x => (x.role === 'admin' || x.protected) && x.live && x.messageVia)
   let handOver = null
-  // a recorded request replaces the hand-over: two ways would push twice
+  // a page passed before without a request (or one refused then): ask for it now.
+  // A recorded request replaces the hand-over: two ways would push twice.
+  const askMerge = !isUser() && r.owner && r.status === 'approved' && r.code && !action
+    ? h('div', { class: 'handOver' },
+        h('b', null, tr('ขอ MR ของงานที่ผ่านแล้ว')),
+        h('p', { class: 'note' }, tr('สร้างรายการรออนุมัติ MR ของ commit นี้ แล้วกดอนุมัติในรายการอีกครั้ง ระบบจึงส่งให้ session admin')),
+        h('button', { type: 'button', class: 'pri', onclick: () => onceFor('askmerge:' + r.id, async () => {
+          if (!await act('/admin-actions', { reviewId: r.id, commit: shownCommit }, () => tr('สร้างรายการรออนุมัติ MR แล้ว'))) {
+            if (handOver) handOver.hidden = false
+            return
+          }
+          await loadAdminActions()
+          reloadReviews()
+          openReview(r.id)
+        }) }, tr('สร้างรายการขอ MR')))
+    : null
   if (r.owner && r.status === 'approved' && adminSess.length && !action) {
     const pick = h('select', { 'aria-label': tr('session ของ admin') }, ...adminSess.map(x => h('option', { value: x.sessionId }, x.displayName)))
-    handOver = h('div', { class: 'handOver' },
+    // the older way, by free text: only when no request can be made
+    handOver = h('div', { class: 'handOver', hidden: askMerge ? true : null },
       h('b', null, tr('ส่งต่อให้ session admin')),
       h('p', { class: 'note' }, tr('ให้ session ของ admin ตรวจ diff แล้ว push และเปิด merge request ตามกติกาของ repo การกดผ่านอย่างเดียวไม่ได้ push')),
       adminSess.length > 1 ? pick : null,
@@ -4951,6 +4970,7 @@ async function openReview (id) {
     isUser() ? null : itemsBox,
     isUser() ? null : legacyBox,
     sendState,
+    askMerge,
     handOver,
     canSend || isUser() ? null : h('p', { class: 'note' }, cantSendWhy),
     takers.length ? h('label', { class: 'revTaker' }, tr('หรือส่งให้ session ที่รันอยู่แทน'),

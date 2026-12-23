@@ -383,3 +383,66 @@ func TestAdminPhoneAndAdminDutyApprove(t *testing.T) {
 		t.Fatalf("boss approve = %d %s", code, raw)
 	}
 }
+
+// A page passed before requests existed, or whose request could not be made
+// then, gets one when the admin asks for it (owner, 2026-12-23).
+func TestTheAdminAsksForTheMergeOfAPassedPage(t *testing.T) {
+	ask := func(e *env, token, body string) (int, string) {
+		nextWrite(e)
+		code, _, raw := e.do(t, "POST", apiPrefix+"/admin-actions", token, body)
+		return code, raw
+	}
+	good := `{"reviewId":"` + actionReview + `","commit":"` + actionCommit + `"}`
+	e, admin, user, room, _ := actionEnv(t)
+	if code, raw := ask(e, admin, good); code == 200 || len(actions(t, e)) != 0 {
+		t.Fatalf("an open page: %d %s", code, raw)
+	}
+	room.reviews[0].Status = "approved"
+	if code, _ := ask(e, user, good); code != 403 {
+		t.Fatalf("user = %d", code)
+	}
+	for name, body := range map[string]string{
+		"other commit": `{"reviewId":"` + actionReview + `","commit":"` + strings.Repeat("9", 40) + `"}`,
+		"no commit":    `{"reviewId":"` + actionReview + `"}`,
+		"no page":      `{"reviewId":"r20261222-120000-ffffffff","commit":"` + actionCommit + `"}`,
+	} {
+		if code, raw := ask(e, admin, body); code == 200 || len(actions(t, e)) != 0 {
+			t.Errorf("%s: %d %s", name, code, raw)
+		}
+	}
+	for _, st := range []string{"revise", "superseded"} {
+		room.reviews[0].Status = st
+		if code, raw := ask(e, admin, good); code == 200 || len(actions(t, e)) != 0 {
+			t.Errorf("%s: %d %s", st, code, raw)
+		}
+	}
+	room.reviews[0].Status = "approved"
+	_, phone, err := e.store.AddDevice(Identity{Role: RoleAdmin}, DeviceInfo{Name: "AdminPhone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, raw := ask(e, phone, good); code != 200 {
+		t.Fatalf("ask: %d %s", code, raw)
+	}
+	if list := actions(t, e); len(list) != 1 || list[0].Status != "pending" || list[0].Commit != actionCommit {
+		t.Fatalf("records = %+v", list)
+	}
+	if code, _ := ask(e, admin, good); code != 409 || len(actions(t, e)) != 1 {
+		t.Fatalf("asked twice = %d", code)
+	}
+}
+
+func TestApprovalKeepsTheUATChoice(t *testing.T) {
+	e, admin, _, a, b := pendingActions(t)
+	for id, body := range map[string]string{a.ID: `{"commit":"` + actionCommit + `","uat":true}`, b.ID: `{"commit":"` + actionCommit + `"}`} {
+		nextWrite(e)
+		if code, _, raw := e.do(t, "POST", apiPrefix+"/admin-actions/"+id+"/approve", admin, body); code != 200 {
+			t.Fatalf("approve = %d %s", code, raw)
+		}
+	}
+	for _, r := range actions(t, e) {
+		if r.Status != "approved" || r.DeployUAT != (r.ID == a.ID) {
+			t.Fatalf("record = %+v", r)
+		}
+	}
+}
