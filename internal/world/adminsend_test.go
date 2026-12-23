@@ -286,3 +286,19 @@ func TestTheAdminMayAskForAUATDeploy(t *testing.T) {
 		t.Fatalf("with UAT: %v\n%s", err, text)
 	}
 }
+
+// A session that ended its turn with a question in plain words is not busy
+// (owner, 2026-12-23: a request waited 40 minutes on one). It gets the request
+// with a line that keeps it from being read as the answer.
+func TestAnActionGoesToASessionThatOnlyAskedInWords(t *testing.T) {
+	e, a, _ := sendEnv(t)
+	e.runner.agentsJSON = `[{"id":"` + adminSessionID[:8] + `","sessionId":"` + adminSessionID + `","name":"admin","kind":"background","status":"idle","state":"blocked","cwd":"/root"}]`
+	dispatch(e)
+	got := adminMessages(e)
+	if rec := actionByID(t, e, a.ID); rec.Status != "sent" || len(got) != 1 {
+		t.Fatalf("record = %+v, typed %q", rec, got)
+	}
+	if !strings.Contains(got[0], notAnAnswerLine) || !strings.Contains(got[0], alreadyDoneLine) {
+		t.Fatalf("message = %s", got[0])
+	}
+}
