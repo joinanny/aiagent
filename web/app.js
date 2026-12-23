@@ -4473,6 +4473,12 @@ function reviewTakers (r, sessions) {
   return sessions.filter(x => x.live && x.messageVia && !x.readOnly && (x.room || '') === (r.owner || ''))
     .sort((a, b) => (b.role === 'admin') - (a.role === 'admin'))
 }
+// the requests worth a place in the list: those not ended, and for a room's
+// user how the last three ended. An ended one stays on its review's own page.
+function shownRequests (actions, userRole) {
+  const open = actions.filter(a => ['pending', 'approved', 'sent', 'doing', 'failed'].includes(a.status))
+  return userRole ? open.concat(actions.filter(a => !open.includes(a)).slice(0, 3)) : open
+}
 function reviewList (inPop) {
   const all = st.reviews || []
   const open = all.filter(r => r.status === 'open')
@@ -4486,12 +4492,10 @@ function reviewList (inPop) {
       h('small', null, (r.owner ? tr('จากห้อง ') + r.owner + ' · ' : '') + (sess ? sess.displayName : r.runtime === 'codexCli' ? 'Codex' : tr('ไม่ระบุ session')) + ' · ' + ago(r.createdAt)),
       r.summary ? h('p', null, r.summary) : null)
   }
-  const actions = st.actions || []
-  const waiting = actions.filter(a => ['pending', 'approved', 'sent', 'failed'].includes(a.status))
-  const finished = actions.filter(a => !waiting.includes(a)).slice(0, 3)
+  const actions = shownRequests(st.actions || [], isUser())
   return h('div', { class: 'revList' },
     actions.length ? h('h3', null, tr('คำขอให้ admin ทำต่อ')) : null,
-    waiting.map(a => adminActionCard(a)), finished.map(a => adminActionCard(a)),
+    actions.map(a => adminActionCard(a)),
     h('h3', null, tr('งานรอตรวจ (') + open.length + ')' + (inPop ? '' : tr(' · ห้องทดสอบ'))),
     open.length ? open.map(row) : h('p', { class: 'note' }, tr('ยังไม่มีหน้าตรวจงาน — ให้ agent สร้างหน้า HTML สรุปงานแล้วรัน: aiagent review --title "…" page.html')),
     recent.length ? h('h3', null, tr('ตรวจแล้วล่าสุด')) : null, recent.map(row))

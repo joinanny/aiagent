@@ -3,6 +3,10 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.34.1 (2026-12-23)
+
+- fix(admin-actions): a closed or finished request leaves the admin's list at once; it stays on its review's page. A room's user still sees how the last three ended. A request the admin is working on is listed with the open ones.
+
 ## v1.34.0 (2026-12-23)
 
 - feat(admin-actions): the admin session can take work from the queue itself: `aiagent admin-action list [--json]` shows the approved requests, `start ID` takes one (status "doing", nobody else gets it) and prints what to do. The commit is fetched from the room as soon as the owner approves, so this also works with no pinned session.
