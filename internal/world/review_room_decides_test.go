@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// A room's user and their phone read a review and compose a reply, but only
-// the admin answers it: the decision never reaches the room.
-func TestOnlyTheAdminDecidesAReview(t *testing.T) {
+// A room's user and their phone answer their own room's reviews (owner,
+// 2026-12-23: work stood still waiting for the admin), and only those.
+func TestARoomsUserDecidesItsOwnReviews(t *testing.T) {
 	e, _, o := osUserEnv(t)
 	admin, err := e.store.Enable("t")
 	if err != nil {
@@ -35,12 +35,18 @@ func TestOnlyTheAdminDecidesAReview(t *testing.T) {
 	})
 	const base = apiPrefix + "/reviews/r20261221-000000-abcdef01/"
 	for _, tok := range []string{user, userPhone} {
-		if code, _, body := e.do(t, "POST", base+"decision", tok, `{"decision":"approve"}`); code != 403 || !strings.Contains(body, "AIAGENT_ADMIN_ONLY") {
-			t.Errorf("user decision = %d %s, want 403 AIAGENT_ADMIN_ONLY", code, body)
+		if code, _, body := e.do(t, "POST", base+"decision", tok, `{"decision":"approve"}`); code != 200 {
+			t.Errorf("user decision = %d %s, want 200", code, body)
 		}
 	}
-	if len(seen) != 0 {
-		t.Fatalf("a refused decision reached the room: %v", seen)
+	if n := strings.Count(strings.Join(seen, "\n"), "/decision"); n != 2 {
+		t.Fatalf("the room got %d decisions: %v", n, seen)
+	}
+	// a user of another room answers nothing here: it goes to that room
+	if _, other, err := e.store.AddUser("room-b", "room-b"); err != nil {
+		t.Fatal(err)
+	} else if code, _, _ := e.do(t, "POST", base+"decision", other, `{"decision":"approve"}`); code == 200 {
+		t.Error("another room's user answered it")
 	}
 	for _, tok := range []string{user, userPhone} {
 		for _, tail := range []string{"view", "compose"} {

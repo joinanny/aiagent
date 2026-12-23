@@ -899,6 +899,7 @@ iframe { color-scheme: light }
 .connectCard { display: flex; flex-wrap: wrap; gap: 16px; align-items: center }
 .connectQR { width: 220px; height: 220px; image-rendering: pixelated; background: #fff; border-radius: 10px; padding: 6px }
 .connectCard p { margin: 0 0 8px }
+.passedByRoom { color: var(--warn, #ffb347); font-size: 13px }
 .uatPick { display: flex; align-items: center; gap: 8px; min-height: 40px }
 .revTaker { display: grid; gap: 6px; font-size: 13px }
 .revTaker select { width: 100%; min-height: 40px }

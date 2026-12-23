@@ -184,19 +184,20 @@ A room asks the admin to open and merge a merge request. The room writes its
 own review files, its repository and its branch names, so none of that is
 trusted on its own.
 
-- **Only the admin answers a review.** `POST /reviews/:id/decision` is closed
-  to room users and their phones.
-- **One way to make a request:** the admin's pass of an open room page,
-  accepted by the room, with the commit the admin's screen showed
+- **A room's user answers their own room's reviews** (owner, 2026-12-23), and no
+  other room's. A room's pass is a request, not a check: the admin's card says
+  "passed by the room itself" and links to the code changes.
+- **One way to make a request:** a pass on the web, by the admin or the room's own
+  user, of an open room page, accepted by the room, with the commit the screen showed
   (`expectCommit`). Nothing is made from a room's files, a resend or a second
-  answer. `POST /admin-actions` makes one for a page already passed: it is the
-  admin's own press with the commit shown, never a room's word, and the second
+  answer. `POST /admin-actions` makes one for a page already passed: it is a
+  press with the commit shown, for the admin or that room's user, and the admin's
   approval still follows.
 - **Allowlist per room.** `<state>/merge-repos.json`, written by the admin:
   `{"<folder name>": {"project": "group/name", "target": "develop", "rooms": ["gon"]}}`.
   A repository not listed for that room is refused. The branch must start with
   `feat/ fix/ chore/ hotfix/ refactor/ docs/`, at most 80 characters.
-- **Two yeses.** Approve, reject and retry are admin only (the web, an admin
+- **The merge is the admin's yes alone.** Approve, reject and retry are admin only (the web, an admin
   phone and admin-duty accounts), audited. A lost admin phone can approve until
   it is revoked.
 - **The main service never runs git in a room's checkout.** The room's own

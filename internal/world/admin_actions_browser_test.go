@@ -171,7 +171,7 @@ func TestAdminActionsInBrowser(t *testing.T) {
 	fits("owner dialog, phone")
 	shot("owner-dialog-phone")
 
-	// the room's user reads the same, with no buttons
+	// the room's user sees the cards with no buttons, and can open the page
 	for name, size := range map[string][2]int{"desktop": {1280, 900}, "phone": {390, 844}} {
 		width(size[0], size[1])
 		p.signIn(t, base, user)
@@ -185,14 +185,28 @@ func TestAdminActionsInBrowser(t *testing.T) {
 		fits("user list, " + name)
 		shot("user-list-" + name)
 		p.eval(t, fmt.Sprintf("openReview(%q), true", page.ID), nil)
-		p.waitFor(t, "the view-only note", "$('reviewSide').innerText.includes('View only')")
-		p.eval(t, "[...$('reviewSide').querySelectorAll('button')].filter(b => b.offsetParent && !b.classList.contains('revLink')).length", &n)
-		if n != 0 {
-			t.Errorf("%s: a user sees %d buttons beside the page", name, n)
-		}
+		p.waitFor(t, "the page", "$('reviewDlg').open && $('reviewSide').innerText.includes('Copy the message')")
 		fits("user dialog, " + name)
 		shot("user-dialog-" + name)
 	}
+	// the user passes their own work: the admin gets a request marked as such
+	own := file("feat/passed-by-the-room")
+	e.svc.forgetRoomReviews()
+	width(1280, 900)
+	p.eval(t, "$('reviewDlg').close(), st.revAt = 0, reloadReviews()", nil)
+	p.waitFor(t, "the open page", fmt.Sprintf("(st.reviews || []).some(r => r.id === %q && r.status === 'open')", own.ID))
+	p.eval(t, fmt.Sprintf("openReview(%q), true", own.ID), nil)
+	p.waitFor(t, "the page's items read", "$('reviewSide').innerText.includes('Accept and close')")
+	shot("user-review-own-desktop")
+	click("#reviewSide", "Copy the message")
+	p.waitFor(t, "the request", fmt.Sprintf("(st.actions || []).some(a => a.reviewId === %q && a.status === 'pending' && a.passedBy === 'room')", own.ID))
+	p.signIn(t, base, admin)
+	p.eval(t, "setView('review'), true", nil)
+	p.waitFor(t, "the mark on the admin's card", "document.querySelector('#review .actionCard.pending .passedByRoom')")
+	fits("owner list with the room's own pass")
+	shot("owner-list-passed-by-room")
+	click("#review", "Open the review and code changes")
+	p.waitFor(t, "its review", "$('reviewDlg').open && $('reviewSide').querySelector('.uatPick')")
 	if s := p.consoleText(); strings.Contains(s, "Uncaught") {
 		t.Errorf("console: %s", s)
 	}

@@ -602,6 +602,8 @@ function adminActionCard (a) {
   card = h('div', { class: 'actionCard ' + a.status },
     h('b', null, a.repo.split('/').pop() + ' · ' + a.branch),
     h('small', null, tr('จากห้อง ') + a.room + ' · ' + (words[a.status] || a.status) + ' · ' + ago(a.createdAt)),
+    a.passedBy === 'room' && !isUser() ? h('p', { class: 'passedByRoom' }, tr('ห้องตรวจผ่านเอง ยังไม่มี admin ตรวจ — เปิดดูโค้ดที่แก้ก่อนอนุมัติ')) : null,
+    !isUser() && !($('reviewDlg').open) ? h('button', { type: 'button', class: 'ghost', onclick: () => openReview(a.reviewId) }, tr('เปิดหน้ารีวิวและโค้ดที่แก้')) : null,
     h('dl', { class: 'kv' }, row('project', a.project), row('target', a.target), row('commit', a.commit),
       row('MR', a.mrIid ? '!' + a.mrIid : ''), row('merge', a.mergeCommit), row('UAT', a.uat !== 'na' ? a.uat : ''), row('image', a.image), row('error', a.failCode)),
     a.reason ? h('p', null, a.reason) : null,
@@ -4923,10 +4925,10 @@ async function openReview (id) {
   let handOver = null
   // a page passed before without a request (or one refused then): ask for it now.
   // A recorded request replaces the hand-over: two ways would push twice.
-  const askMerge = !isUser() && r.owner && r.status === 'approved' && r.code && !action
+  const askMerge = (r.owner || isUser()) && r.status === 'approved' && r.code && !action
     ? h('div', { class: 'handOver' },
         h('b', null, tr('ขอ MR ของงานที่ผ่านแล้ว')),
-        h('p', { class: 'note' }, tr('สร้างรายการรออนุมัติ MR ของ commit นี้ แล้วกดอนุมัติในรายการอีกครั้ง ระบบจึงส่งให้ session admin')),
+        h('p', { class: 'note' }, isUser() ? tr('ส่งคำขอ MR ของ commit นี้ให้ admin อนุมัติ') : tr('สร้างรายการรออนุมัติ MR ของ commit นี้ แล้วกดอนุมัติในรายการอีกครั้ง ระบบจึงส่งให้ session admin')),
         h('button', { type: 'button', class: 'pri', onclick: () => onceFor('askmerge:' + r.id, async () => {
           if (!await act('/admin-actions', { reviewId: r.id, commit: shownCommit }, () => tr('สร้างรายการรออนุมัติ MR แล้ว'))) {
             if (handOver) handOver.hidden = false
@@ -4968,20 +4970,20 @@ async function openReview (id) {
     action ? adminActionCard(action) : null,
     reviewRounds(r),
     status,
-    // a room's user may read a review but not answer it: only the admin passes or sends one back
-    isUser() ? h('p', { class: 'note' }, tr('ดูได้อย่างเดียว — admin เป็นผู้ตรวจและกดผ่าน ถ้ามีคำถามหรือต้องการแก้ให้บอก agent ในห้องของตัวเอง')) : note,
-    isUser() ? null : picRow,
-    isUser() ? null : itemsBox,
-    isUser() ? null : legacyBox,
+    isUser() && open ? h('p', { class: 'note' }, tr('ตรวจงานของห้องตัวเองได้เลย กดผ่านแล้วระบบส่งคำขอ MR ให้ admin อนุมัติ merge เอง')) : null,
+    note,
+    picRow,
+    itemsBox,
+    legacyBox,
     sendState,
     askMerge,
     handOver,
-    canSend || isUser() ? null : h('p', { class: 'note' }, cantSendWhy),
+    canSend ? null : h('p', { class: 'note' }, cantSendWhy),
     takers.length ? h('label', { class: 'revTaker' }, tr('หรือส่งให้ session ที่รันอยู่แทน'),
       h('select', { onchange: e => { sendTo = e.currentTarget.value; legacyBox.querySelectorAll('button.pri, button.warn').forEach(b => { b.disabled = !maySend() }); paint() } },
         h('option', { value: '' }, tr('เลือก session')),
         ...takers.map(x => h('option', { value: x.sessionId }, x.displayName + (x.role === 'admin' ? ' · admin' : ''))))) : null,
-    unconfirmed && !isUser() ? h('div', { class: 'revBtns' }, h('button', { type: 'button', class: 'warn', onclick: e => { const btn = e.currentTarget; onceFor('review:' + r.id, async () => {
+    unconfirmed ? h('div', { class: 'revBtns' }, h('button', { type: 'button', class: 'warn', onclick: e => { const btn = e.currentTarget; onceFor('review:' + r.id, async () => {
       btn.disabled = true
       try {
         const res = await sendAgain(tr('ผลตรวจนี้พิมพ์ให้ agent ไปแล้วแต่ยังไม่ยืนยันว่าถึง ถ้าเปิดดูแล้วไม่ถึงให้กด "ส่งซ้ำ"'))
@@ -4991,7 +4993,7 @@ async function openReview (id) {
         toast(failText(err), true)
       } finally { btn.disabled = false }
     }) } }, tr('ส่งซ้ำ'))) : null,
-    canSend && !isUser() && !(sess && sess.live) ? h('p', { class: 'note' }, tr('session นี้ไม่ได้รันอยู่ — กดส่งแล้ว aiagent จะเปิด session ต่อ (claude --resume) ในโฟลเดอร์ของมันแล้วพิมพ์ข้อความให้')) : null,
+    canSend && !(sess && sess.live) ? h('p', { class: 'note' }, tr('session นี้ไม่ได้รันอยู่ — กดส่งแล้ว aiagent จะเปิด session ต่อ (claude --resume) ในโฟลเดอร์ของมันแล้วพิมพ์ข้อความให้')) : null,
     out].filter(Boolean))
   paint()
   try {

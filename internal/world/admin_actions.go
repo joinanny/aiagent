@@ -1,9 +1,9 @@
 // internal/world/admin_actions.go
 //
 // Work a room asks the admin to do next: today a merge request, after the
-// admin passed the room's review page. A record is made only by that pass
-// (never from a room's own files, which the room can write) and waits for a
-// second, separate approval. The file is the main service's:
+// room's review page was passed by its own user or the admin. A record is made
+// only by that press on the web (never from a room's own files, which its
+// agents can write) and gives nothing until the admin approves it. The file is the main service's:
 // <state>/admin-actions.json, 0600, read again under an flock for every
 // operation. <state>/merge-repos.json, written by the admin, lists which
 // repositories may be merged at all:
@@ -69,18 +69,20 @@ var (
 
 // AdminAction is one request waiting for, or done by, the admin.
 type AdminAction struct {
-	ID             string     `json:"id"`
-	Kind           string     `json:"kind"`
-	Room           string     `json:"room"`
-	SessionID      string     `json:"sessionId,omitempty"`
-	ReviewID       string     `json:"reviewId"`
-	Repo           string     `json:"repo"`
-	Project        string     `json:"project"`
-	Branch         string     `json:"branch"`
-	Commit         string     `json:"commit"`
-	Base           string     `json:"base,omitempty"`
-	Target         string     `json:"target"`
-	Status         string     `json:"status"`
+	ID        string `json:"id"`
+	Kind      string `json:"kind"`
+	Room      string `json:"room"`
+	SessionID string `json:"sessionId,omitempty"`
+	ReviewID  string `json:"reviewId"`
+	Repo      string `json:"repo"`
+	Project   string `json:"project"`
+	Branch    string `json:"branch"`
+	Commit    string `json:"commit"`
+	Base      string `json:"base,omitempty"`
+	Target    string `json:"target"`
+	Status    string `json:"status"`
+	// PassedBy is who passed the review: the admin, or "room" for its own user.
+	PassedBy       string     `json:"passedBy,omitempty"`
 	Reason         string     `json:"reason,omitempty"`
 	CreatedAt      time.Time  `json:"createdAt"`
 	DecidedAt      *time.Time `json:"decidedAt,omitempty"`
@@ -125,6 +127,7 @@ func (a AdminAction) finishedAt() time.Time {
 type adminActionRequest struct {
 	Room, SessionID, ReviewID  string
 	Repo, Branch, Commit, Base string
+	PassedBy                   string
 }
 
 type mergeRepo struct {
@@ -294,7 +297,7 @@ func (st *adminActionStore) add(req adminActionRequest) (AdminAction, error) {
 			ID: "aa" + now.Format("20060102-150405") + "-" + hex.EncodeToString(rb[:]), Kind: adminActionMerge,
 			Room: req.Room, SessionID: truncateRunes(req.SessionID, 80), ReviewID: req.ReviewID,
 			Repo: req.Repo, Project: repo.Project, Branch: req.Branch, Commit: req.Commit, Base: req.Base, Target: repo.Target,
-			Status: actionPending, CreatedAt: now, UAT: "na",
+			Status: actionPending, PassedBy: req.PassedBy, CreatedAt: now, UAT: "na",
 		}
 		return append(list, out), nil
 	})

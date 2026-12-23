@@ -3,6 +3,11 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.35.0 (2026-12-23)
+
+- change(reviews): a room's user reviews and passes their own room's work again, on the web and their phone (admin only since 1.33.0). The pass sends the merge request to the admin by itself; only the admin approves the merge. The admin's card marks work the room passed itself and opens its review and code changes.
+- feat(admin-actions): a room's user can also ask for the merge of a page passed earlier ("Make the request").
+
 ## v1.34.1 (2026-12-23)
 
 - fix(admin-actions): a closed or finished request leaves the admin's list at once; it stays on its review's page. A room's user still sees how the last three ended. A request the admin is working on is listed with the open ones.

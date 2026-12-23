@@ -26,3 +26,10 @@ the room, and on an `--os-users` host the main service is root.
 Rooms must run a release that has the bundle route. Bundles are limited to
 20 MB. The reported result is not verified against GitLab. Details:
 `docs/SECURITY.md`, "Admin actions".
+
+## Change, 2026-12-23
+
+The owner lets a room's user pass their own room's reviews: work stood still
+waiting for the admin. The pass only makes the request; the admin's approval is
+now the one check before a merge, so the card marks work the room passed itself
+and links to its code changes.
