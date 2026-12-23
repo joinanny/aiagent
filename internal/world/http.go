@@ -1635,6 +1635,9 @@ func (s *Service) handleReviewDecision(c fiber.Ctx) error {
 		Note     string       `json:"note"`
 		Items    []ReviewItem `json:"items"`
 		Send     bool         `json:"send"`
+		// SendTo is a running session the admin picked to take the answer when
+		// the review's own cannot be reached.
+		SendTo string `json:"sendTo"`
 		// Resend sends an answered review's unconfirmed reply again; the page
 		// sets it only after the operator chose "send again".
 		Resend bool `json:"resend"`
@@ -1643,10 +1646,13 @@ func (s *Service) handleReviewDecision(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(failEnv("AIAGENT_BAD_REQUEST", "ข้อมูลที่ส่งมาไม่ใช่ JSON ที่ถูกต้อง"))
 	}
 	id := c.Params("id")
-	return s.mutate(c, "aiagent.reviewDecision", []string{id, body.Decision, body.Note, fmt.Sprint(body.Items), fmt.Sprint(body.Send)}, func() (any, error) {
+	return s.mutate(c, "aiagent.reviewDecision", []string{id, body.Decision, body.Note, fmt.Sprint(body.Items), fmt.Sprint(body.Send), body.SendTo}, func() (any, error) {
+		if body.SendTo != "" && !sessionUUIDRE.MatchString(body.SendTo) {
+			return nil, ErrBadRequest("session ปลายทางไม่ถูกต้อง")
+		}
 		var deliver ReviewDeliver
 		if body.Send {
-			deliver = s.deliverReviewAs(userKey(identity(c)))
+			deliver = s.deliverReviewTo(userKey(identity(c)), body.SendTo)
 		}
 		var reply string
 		var sent *ReviewSent
@@ -1681,27 +1687,43 @@ func (s *Service) handleReviewDecision(c fiber.Ctx) error {
 // agent gets it from the outbox when it is free, like any web message, and
 // a sent one is checked against the session's transcript.
 func (s *Service) deliverReview(ctx context.Context, r *Review, reply string) (ReviewSent, error) {
-	return s.deliverReviewAs("")(ctx, r, reply)
+	return s.deliverReviewTo("", "")(ctx, r, reply)
 }
 
-// deliverReviewAs is deliverReview for the person who answered (userKey),
+// deliverReviewTo is deliverReview for the person who answered (userKey),
 // who may then edit or cancel it while it is queued.
-func (s *Service) deliverReviewAs(sender string) ReviewDeliver {
+func (s *Service) deliverReviewTo(sender, to string) ReviewDeliver {
 	return func(ctx context.Context, r *Review, reply string) (ReviewSent, error) {
-		return s.sendReviewAnswer(ctx, r, reply, sender)
+		return s.sendReviewAnswer(ctx, r, reply, sender, to)
 	}
 }
 
-func (s *Service) sendReviewAnswer(ctx context.Context, r *Review, reply, sender string) (ReviewSent, error) {
+// otherSessionLine tells a session that takes an answer for another one.
+const otherSessionLine = "(aiagent: หน้าตรวจนี้ session อื่นเป็นผู้ส่ง แต่ส่งคำตอบกลับไปที่นั่นไม่ได้ เจ้าของจึงเลือกส่งให้ session นี้)"
+
+// sendReviewAnswer types reply into the review's own session, or into the
+// running session to when the admin picked one (kept for a resend).
+func (s *Service) sendReviewAnswer(ctx context.Context, r *Review, reply, sender, to string) (ReviewSent, error) {
+	if to == "" {
+		to = r.SentTo
+	}
+	target := r
+	if to != "" {
+		other := *r
+		// no runtime: a session that is not running is not brought back
+		other.SessionID, other.Runtime = to, ""
+		target = &other
+		reply += "\n" + otherSessionLine
+	}
 	if t := s.reviewTask(r.ID); t != "" {
 		reply += "\n(task_id " + t + ": file the next round with the aiagent tool file_review and this task_id)"
 	}
 	res, err := s.sendTracked(ctx, outgoing{Text: reply, Sender: sender, Source: SourceReview, ReviewID: r.ID, Await: true},
-		func(ctx context.Context) (string, string, error) { return s.Collector.SendReview(ctx, r, reply) })
+		func(ctx context.Context) (string, string, error) { return s.Collector.SendReview(ctx, target, reply) })
 	if err != nil {
 		return ReviewSent{}, err
 	}
-	return ReviewSent{Via: res.Via, Delivery: res.Delivery, Queued: res.Queued, SessionID: res.SessionID, MessageID: res.MessageID, Status: res.Status, Position: res.Position}, nil
+	return ReviewSent{Via: res.Via, Delivery: res.Delivery, Queued: res.Queued, SessionID: res.SessionID, MessageID: res.MessageID, Status: res.Status, Position: res.Position, To: to}, nil
 }
 
 func (s *Service) handleModels(c fiber.Ctx) error {

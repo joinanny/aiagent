@@ -3,6 +3,10 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.33.2 (2026-12-23)
+
+- fix(reviews): "Send to the agent" was greyed out for a page filed from another machine (over ssh) or without a session, so its answer had to be copied and pasted. The review dialog now offers the running sessions of the same room, admins first; the chosen one gets the answer with a line saying another session filed the page. Audited as part of `aiagent.reviewDecision`.
+
 ## v1.33.1 (2026-12-23)
 
 - fix(security): built with Go 1.26.12 and golang.org/x/net 0.64.0, which fix the known vulnerabilities `govulncheck` reported in `net/http`, `mime/multipart` and `x/net`.

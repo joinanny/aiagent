@@ -43,6 +43,9 @@ type Review struct {
 	SentAt   *time.Time `json:"sentAt,omitempty"`
 	SentVia  string     `json:"sentVia,omitempty"`
 	Delivery string     `json:"delivery,omitempty"`
+	// SentTo is the session the admin picked when the review's own could not
+	// be reached; empty when the answer went to the review's own.
+	SentTo string `json:"sentTo,omitempty"`
 	// Reply is the answer that was sent, kept so a send that was never
 	// confirmed can be sent again as it was.
 	Reply string `json:"reply,omitempty"`
@@ -165,6 +168,7 @@ type reviewAnswer struct {
 	SentAt    *time.Time `json:"sentAt,omitempty"`
 	SentVia   string     `json:"sentVia,omitempty"`
 	Delivery  string     `json:"delivery,omitempty"`
+	SentTo    string     `json:"sentTo,omitempty"`
 	Reply     string     `json:"reply,omitempty"`
 	// SupersededBy: the later page of the same work that took this one's
 	// place (status superseded when it was still open). Fixes: the sections
@@ -194,7 +198,7 @@ func (c *Collector) loadReviewState(r *Review) {
 	}
 	r.SupersededBy, r.fixes = st.SupersededBy, st.Fixes
 	r.Status, r.Note, r.DecidedAt = st.Status, st.Note, st.DecidedAt
-	r.SentAt, r.SentVia, r.Delivery, r.Reply = st.SentAt, st.SentVia, st.Delivery, st.Reply
+	r.SentAt, r.SentVia, r.Delivery, r.SentTo, r.Reply = st.SentAt, st.SentVia, st.Delivery, st.SentTo, st.Reply
 }
 
 // reviewStateReady makes sure the record of an answer can be kept before the
@@ -216,7 +220,7 @@ func (c *Collector) saveReviewState(r *Review) error {
 	}
 	b, _ := json.MarshalIndent(reviewAnswer{
 		Status: r.Status, Note: r.Note, DecidedAt: r.DecidedAt,
-		SentAt: r.SentAt, SentVia: r.SentVia, Delivery: r.Delivery, Reply: r.Reply,
+		SentAt: r.SentAt, SentVia: r.SentVia, Delivery: r.Delivery, SentTo: r.SentTo, Reply: r.Reply,
 		SupersededBy: r.SupersededBy, Fixes: r.fixes,
 	}, "", "  ")
 	if err := writeFileAtomic(c.reviewStatePath(r.ID), append(b, '\n'), 0o600); err != nil {
@@ -495,10 +499,12 @@ type ReviewSent struct {
 	MessageID string
 	Status    string
 	Position  int
+	// To is the session the admin picked instead of the review's own.
+	To string
 }
 
-// ReviewDeliver types an answer into the review's session. The session is
-// always the one stored on the review, never one a client names.
+// ReviewDeliver types an answer into the review's session: the one stored on
+// the review, or a running one the admin picked when that cannot be reached.
 type ReviewDeliver func(ctx context.Context, r *Review, reply string) (ReviewSent, error)
 
 // DecideReview records the operator's answer and, when deliver is set, sends
@@ -548,9 +554,6 @@ func (c *Collector) DecideReview(ctx context.Context, id, decision, note string,
 	var sent *ReviewSent
 	now := c.now().UTC()
 	if deliver != nil {
-		if r.SessionID == "" {
-			return "", nil, ErrConflict("งานรีวิวนี้ไม่มี session ให้คัดลอกคำตอบแทน")
-		}
 		if err := c.reviewStateReady(); err != nil {
 			return "", nil, err
 		}
@@ -559,7 +562,7 @@ func (c *Collector) DecideReview(ctx context.Context, id, decision, note string,
 			return "", nil, err
 		}
 		sent = &s
-		r.SentAt, r.SentVia, r.Delivery, r.Reply = &now, s.Via, s.Delivery, reply
+		r.SentAt, r.SentVia, r.Delivery, r.SentTo, r.Reply = &now, s.Via, s.Delivery, s.To, reply
 	}
 	r.Status = map[string]string{"approve": "approved", "revise": "revise"}[decision]
 	r.Note, r.DecidedAt = truncateRunes(note, 4000), &now
@@ -637,7 +640,7 @@ func (c *Collector) reopenReview(id string) {
 	if err != nil || r.Status == "open" || r.SentVia != "queued" {
 		return
 	}
-	r.Status, r.DecidedAt, r.SentAt, r.SentVia, r.Delivery, r.Reply, r.fixes = "open", nil, nil, "", "", "", nil
+	r.Status, r.DecidedAt, r.SentAt, r.SentVia, r.Delivery, r.SentTo, r.Reply, r.fixes = "open", nil, nil, "", "", "", "", nil
 	if err := c.saveReviewState(r); err != nil {
 		log.Printf("reviews: could not open %s again: %v", id, err)
 	}
@@ -651,6 +654,9 @@ var sessionUUIDRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 // running any more is brought back as a background job in its folder (as the
 // web's resume does) and given it there.
 func (c *Collector) SendReview(ctx context.Context, r *Review, reply string) (string, string, error) {
+	if r.SessionID == "" { // "" would match every session
+		return "", "", ErrConflict("งานรีวิวนี้ไม่มี session ให้คัดลอกคำตอบแทน")
+	}
 	sid, err := c.resolveSession(ctx, r.SessionID)
 	if err == nil {
 		via, err := c.SendToSession(ctx, sid, reply)

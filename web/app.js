@@ -4463,6 +4463,13 @@ function openPages () {
 function sessOfReview (r) {
   return r.sessionId ? allSessions().find(x => x.sessionId.startsWith(r.sessionId) || r.sessionId.startsWith(x.sessionId)) : null
 }
+// the running sessions that can take an answer whose own session cannot be
+// reached: those of the review's own room (the service's own for the rest),
+// admins first
+function reviewTakers (r, sessions) {
+  return sessions.filter(x => x.live && x.messageVia && !x.readOnly && (x.room || '') === (r.owner || ''))
+    .sort((a, b) => (b.role === 'admin') - (a.role === 'admin'))
+}
 function reviewList (inPop) {
   const all = st.reviews || []
   const open = all.filter(r => r.status === 'open')
@@ -4526,11 +4533,12 @@ function refreshReviews () {
   poll()
   setTimeout(() => { st.revAt = 0; poll() }, 6000)
 }
-function sentToSession (r) {
+// to: the session the admin picked instead of the review's own
+function sentToSession (r, to) {
   if ($('reviewDlg').open) $('reviewDlg').close()
   let tries = 0
   const look = () => {
-    const sess = sessOfReview(r)
+    const sess = to ? sessOfReview({ sessionId: to }) : sessOfReview(r)
     if (!sess) {
       if (++tries < 8) setTimeout(look, 2000)
       return
@@ -4570,8 +4578,12 @@ async function openReview (id) {
   // through its own channel, a stopped Claude Code one by resuming it.
   const resumable = r.runtime === 'claudeCode' && !!r.sessionId
   const canSend = open && !!r.sessionId && (sess && sess.live ? !!sess.messageVia : resumable)
+  // not only when canSend is false: a stopped session may turn out to be gone
+  const takers = open && !isUser() && !(sess && sess.live && sess.messageVia) ? reviewTakers(r, allSessions()) : []
+  let sendTo = ''
+  const maySend = () => canSend || !!sendTo
   // answered, typed, but never seen in the transcript: it may not have arrived
-  const unconfirmed = !open && !!r.sentAt && r.delivery === 'unknown' && r.sentVia !== 'queued' && !!r.sessionId
+  const unconfirmed = !open && !!r.sentAt && r.delivery === 'unknown' && r.sentVia !== 'queued' && !!(r.sentTo || r.sessionId)
   const cantSendWhy = unconfirmed
     ? tr('ผลตรวจนี้พิมพ์ให้ agent ไปแล้วแต่ยังไม่ยืนยันว่าถึง — เปิด session ดูก่อน ถ้าไม่ถึงกดส่งซ้ำ')
     : r.status === 'superseded'
@@ -4591,9 +4603,11 @@ async function openReview (id) {
     sendState.className = 'revSendState ' + (kind || '')
     sendState.textContent = text
   }
+  const taker = () => sendTo ? takers.find(x => x.sessionId === sendTo) : sess
+  const takerName = () => taker() ? taker().displayName : (sendTo || r.sentTo || r.sessionId || '').slice(0, 8)
   const sentText = res => res.queued
-    ? tr('⏳ ') + (sess ? sess.displayName : tr('agent')) + tr(' กำลังทำงานอยู่ — เก็บข้อความไว้แล้ว จะพิมพ์ให้อัตโนมัติเมื่อว่าง')
-    : (res.delivery === 'unknown' ? tr('⚠ พิมพ์ให้ ') + (sess ? sess.displayName : r.sessionId.slice(0, 8)) + tr(' แล้ว') : '✅ ' + tr('ส่ง agent แล้ว') + ': ' + (sess ? sess.displayName : r.sessionId.slice(0, 8))) +
+    ? tr('⏳ ') + (takerName() || tr('agent')) + tr(' กำลังทำงานอยู่ — เก็บข้อความไว้แล้ว จะพิมพ์ให้อัตโนมัติเมื่อว่าง')
+    : (res.delivery === 'unknown' ? tr('⚠ พิมพ์ให้ ') + takerName() + tr(' แล้ว') : '✅ ' + tr('ส่ง agent แล้ว') + ': ' + takerName()) +
       (res.status ? ' · ' + sentChip(res).textContent : res.delivery === 'acked' ? tr(' · agent ได้รับแล้ว') : res.delivery === 'held' ? tr(' · อยู่ในคิวของ agent แล้ว') : tr(' · ยังไม่ยืนยันว่าถึง agent — เปิด session ดูก่อนส่งซ้ำ'))
   // sent but not recorded: saying "send again" would type it twice
   const failText = e => e.code === 'AIAGENT_REVIEW_SENT_UNSAVED'
@@ -4717,7 +4731,7 @@ async function openReview (id) {
     sends.forEach(b => { b.disabled = true })
     if (sendIt) showSend(sendingText, 'busy')
     try {
-      const res = await call('/decision', { decision, note: noteText(), send: sendIt, expectCommit: shownCommit })
+      const res = await call('/decision', { decision, note: noteText(), send: sendIt, sendTo: sendIt ? sendTo : '', expectCommit: shownCommit })
       out.hidden = false
       out.textContent = res.reply
       if (!sendIt) copyText(res.reply, { textContent: '' })
@@ -4725,12 +4739,12 @@ async function openReview (id) {
       showSend(msg, 'ok')
       toast(msg)
       refreshReviews()
-      if (sendIt) sentToSession(r)
+      if (sendIt) sentToSession(r, sendTo)
     } catch (e) {
       showSend(failText(e), 'bad')
       toast(failText(e), true)
       busy = false
-      sends.forEach(b => { b.disabled = !canSend })
+      sends.forEach(b => { b.disabled = !maySend() })
     }
   }
   const legacyBox = h('div', { hidden: true },
@@ -4756,7 +4770,7 @@ async function openReview (id) {
     const judged = items.every(it => it.verdict)
     confirmBtn.disabled = !judged || !open || confirmed
     confirmBtn.textContent = confirmed ? tr('ยืนยันผลตรวจแล้ว') : tr('ยืนยันผลตรวจ')
-    sendBtn.disabled = !canSend || !ready || busy || picsBusy()
+    sendBtn.disabled = !maySend() || !ready || busy || picsBusy()
     copyBtn.disabled = !open || !ready || busy || picsBusy()
   }
   // Jump: pressing a card scrolls the framed page to that item's section (the
@@ -4835,7 +4849,7 @@ async function openReview (id) {
     showSend(msg, 'ok')
     toast(msg)
     refreshReviews()
-    sentToSession(r)
+    sentToSession(r, r.sentTo)
   }
   const finish = async (sendIt) => {
     if (!ready || busy) return
@@ -4845,7 +4859,7 @@ async function openReview (id) {
     try {
       let res
       try {
-        res = await call('/decision', { items, note: noteText(), send: sendIt, expectCommit: shownCommit })
+        res = await call('/decision', { items, note: noteText(), send: sendIt, sendTo: sendIt ? sendTo : '', expectCommit: shownCommit })
       } catch (refused) {
         if (!sendIt || refused.code !== 'AIAGENT_REVIEW_UNCONFIRMED') throw refused
         res = await sendAgain(refused.message)
@@ -4862,7 +4876,7 @@ async function openReview (id) {
       showSend(msg, 'ok')
       toast(msg)
       refreshReviews()
-      if (sendIt) sentToSession(r)
+      if (sendIt) sentToSession(r, sendTo)
     } catch (e) {
       showSend(failText(e), 'bad')
       toast(failText(e), true)
@@ -4939,6 +4953,10 @@ async function openReview (id) {
     sendState,
     handOver,
     canSend || isUser() ? null : h('p', { class: 'note' }, cantSendWhy),
+    takers.length ? h('label', { class: 'revTaker' }, tr('หรือส่งให้ session ที่รันอยู่แทน'),
+      h('select', { onchange: e => { sendTo = e.currentTarget.value; legacyBox.querySelectorAll('button.pri, button.warn').forEach(b => { b.disabled = !maySend() }); paint() } },
+        h('option', { value: '' }, tr('เลือก session')),
+        ...takers.map(x => h('option', { value: x.sessionId }, x.displayName + (x.role === 'admin' ? ' · admin' : ''))))) : null,
     unconfirmed && !isUser() ? h('div', { class: 'revBtns' }, h('button', { type: 'button', class: 'warn', onclick: e => { const btn = e.currentTarget; onceFor('review:' + r.id, async () => {
       btn.disabled = true
       try {
