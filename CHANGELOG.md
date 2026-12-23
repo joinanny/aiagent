@@ -3,6 +3,11 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.35.2 (2026-12-23)
+
+- fix(admin-actions): with several admin sessions pinned, approved requests waited for ever. The admin now chooses once, in the Review list, which pinned session takes them (`POST /aiagent/api/admin-actions/session`, admin only, audited); the choice follows the session through a resume, and no other session takes its place when it is off.
+- feat(admin-actions): requests of one project are sent one after another, as each merge moves the branch the next one lands on.
+
 ## v1.35.1 (2026-12-23)
 
 - fix(chat): the conversation jumped away from its newest message when its box changed size (the full window while typing, the on-screen keyboard, a picture or font that arrived late), and a full redraw threw a reader to the top. It follows the newest message until the reader scrolls up, and keeps their place after that.

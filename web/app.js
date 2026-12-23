@@ -4551,6 +4551,21 @@ function shownRequests (actions, userRole) {
   const open = actions.filter(a => ['pending', 'approved', 'sent', 'doing', 'failed'].includes(a.status))
   return userRole ? open.concat(actions.filter(a => !open.includes(a)).slice(0, 3)) : open
 }
+// several pinned admin sessions: which one takes the requests is the admin's to
+// say, once; until then every approved request waits
+function takerPicker (actions) {
+  if (isUser() || !actions.some(a => a.status === 'approved' && a.waiting === 'มี session admin ที่ปักหมุดและทำงานอยู่มากกว่าหนึ่ง')) return null
+  const sel = h('select', { 'aria-label': tr('session ที่รับคำขอ') }, ...(st.snap.sessions || []).filter(x => x.live && x.role === 'admin' && x.runtimeType === 'claudeCode' && !x.room)
+    .map(x => h('option', { value: x.sessionId }, x.displayName)))
+  return h('div', { class: 'actionCard approved' },
+    h('b', null, tr('ปักหมุด session admin ไว้หลายตัว เลือกตัวที่รับคำขอ MR')),
+    h('p', { class: 'note' }, tr('เลือกครั้งเดียว คำขอที่รออยู่จะถูกส่งต่อทีละงาน')),
+    sel,
+    h('div', { class: 'actionBtns' }, h('button', { type: 'button', class: 'pri', onclick: () => onceFor('actionsession', async () => {
+      if (!sel.value || !await act('/admin-actions/session', { sessionId: sel.value }, () => tr('คำขอ MR จะส่งให้ ') + sel.selectedOptions[0].textContent)) return
+      setTimeout(reloadReviews, 21000) // the next round sends the first one
+    }) }, tr('ใช้ session นี้'))))
+}
 function reviewList (inPop) {
   const all = st.reviews || []
   const open = all.filter(r => r.status === 'open')
@@ -4567,7 +4582,7 @@ function reviewList (inPop) {
   const actions = shownRequests(st.actions || [], isUser())
   return h('div', { class: 'revList' },
     actions.length ? h('h3', null, tr('คำขอให้ admin ทำต่อ')) : null,
-    actions.map(a => adminActionCard(a)),
+    takerPicker(actions), actions.map(a => adminActionCard(a)),
     h('h3', null, tr('งานรอตรวจ (') + open.length + ')' + (inPop ? '' : tr(' · ห้องทดสอบ'))),
     open.length ? open.map(row) : h('p', { class: 'note' }, tr('ยังไม่มีหน้าตรวจงาน — ให้ agent สร้างหน้า HTML สรุปงานแล้วรัน: aiagent review --title "…" page.html')),
     recent.length ? h('h3', null, tr('ตรวจแล้วล่าสุด')) : null, recent.map(row))

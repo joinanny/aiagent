@@ -244,6 +244,9 @@ func TestARoomsWordsNeverReachTheAdminSession(t *testing.T) {
 	}
 	// both approved records go, one at a time
 	dispatch(e)
+	if _, err := e.svc.actions.move(first.ID, actionDone, []string{actionSent}, nil); err != nil {
+		t.Fatal(err)
+	}
 	nextWrite(e)
 	dispatch(e)
 	got := adminMessages(e)
@@ -300,5 +303,93 @@ func TestAnActionGoesToASessionThatOnlyAskedInWords(t *testing.T) {
 	}
 	if !strings.Contains(got[0], notAnAnswerLine) || !strings.Contains(got[0], alreadyDoneLine) {
 		t.Fatalf("message = %s", got[0])
+	}
+}
+
+// Two pinned sessions (owner, 2026-12-23: "admin" and "AI Flare"): the admin
+// says once which one takes the requests.
+func TestTheAdminChoosesWhichPinnedSessionTakesRequests(t *testing.T) {
+	const other = "bbbb2222-0000-0000-0000-000000000000"
+	e, a, _ := sendEnv(t)
+	admin, _ := e.store.Enable("t")
+	_, user, err := e.store.AddUser("room-c", "room-c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakeProcPPID(t, e.proc, "5002", "51", "1")
+	writeFile(t, filepath.Join(e.home, ".claude", "sessions", "5002.json"), `{"pid":5002,"sessionId":"`+other+`","cwd":"/root","procStart":"51","kind":"bg","status":"idle"}`)
+	pin(t, e, adminSessionID, other)
+	dispatch(e)
+	if r := actionByID(t, e, a.ID); r.Waiting != waitTwoAdmins {
+		t.Fatalf("record = %+v", r)
+	}
+	choose := func(tok, id string) int {
+		nextWrite(e)
+		code, _, _ := e.do(t, "POST", apiPrefix+"/admin-actions/session", tok, `{"sessionId":"`+id+`"}`)
+		return code
+	}
+	if code := choose(user, adminSessionID); code != 403 {
+		t.Fatalf("user = %d", code)
+	}
+	for _, bad := range []string{"cccc3333-0000-0000-0000-000000000000", "../x"} {
+		if code := choose(admin, bad); code == 200 {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	if code := choose(admin, adminSessionID); code != 200 {
+		t.Fatalf("choose = %d", code)
+	}
+	dispatch(e)
+	if r := actionByID(t, e, a.ID); r.Status != "sent" || r.AdminSessionID != adminSessionID {
+		t.Fatalf("record = %+v", r)
+	}
+	// resumed under a new id, the pin's alias follows it and so does the choice
+	writeFile(t, filepath.Join(e.store.dir, protectedFile), `{"explicit":true,"sessions":[],"pinned":["`+adminSessionID+`","dddd4444-0000-0000-0000-000000000000"],"aliases":{"dddd4444-0000-0000-0000-000000000000":"`+other+`"}}`)
+	if code := choose(admin, other); code != 200 {
+		t.Fatalf("choose by the new id = %d", code)
+	}
+	if ss, why := e.svc.adminSession(context.Background()); why != "" || ss.SessionID != other || e.svc.actionSession() != "dddd4444-0000-0000-0000-000000000000" {
+		t.Errorf("after a resume: %q %q, kept %q", ss.SessionID, why, e.svc.actionSession())
+	}
+	pin(t, e, adminSessionID, other)
+	if code := choose(admin, adminSessionID); code != 200 {
+		t.Fatalf("choose = %d", code)
+	}
+	// the chosen one gone: never another in its place
+	pin(t, e, other)
+	if _, why := e.svc.adminSession(context.Background()); why != "" {
+		t.Errorf("one pinned, the choice no longer pinned: %q", why)
+	}
+	pin(t, e, adminSessionID, other)
+	os.Remove(filepath.Join(e.home, ".claude", "sessions", "5001.json"))
+	if ss, why := e.svc.adminSession(context.Background()); why != waitNoAdmin {
+		t.Errorf("chosen and off = %q %q", ss.SessionID, why)
+	}
+}
+
+// Requests of one project go one after another: each merge moves the branch the
+// next one lands on.
+func TestRequestsOfOneProjectGoOneAtATime(t *testing.T) {
+	e, a, room := sendEnv(t)
+	req := actionRequest("room-a", 2, "feat/x")
+	req.Repo, req.Commit = "/home/room-a/other/aiagent", a.Commit
+	b := mustAdd(t, e.svc.actions, req)
+	if _, err := e.svc.actions.approve(b.ID, a.Commit, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	_ = room
+	dispatch(e)
+	nextWrite(e)
+	dispatch(e)
+	if x, y := actionByID(t, e, a.ID), actionByID(t, e, b.ID); x.Status != "sent" || y.Status != "approved" || y.Waiting != waitEarlier {
+		t.Fatalf("first %+v\nsecond %+v", x, y)
+	}
+	if _, err := e.svc.actions.move(a.ID, actionDone, []string{actionSent}, nil); err != nil {
+		t.Fatal(err)
+	}
+	nextWrite(e)
+	dispatch(e)
+	if y := actionByID(t, e, b.ID); y.Status != "sent" {
+		t.Fatalf("second after the first ended: %+v", y)
 	}
 }

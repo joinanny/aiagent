@@ -58,6 +58,9 @@ func TestAdminActionWiringInTheApp(t *testing.T) {
 	if !strings.Contains(card, "uat: uat.checked") {
 		t.Error("the UAT choice is not sent")
 	}
+	if p := jsFunc(t, app, "takerPicker"); !strings.Contains(jsFunc(t, app, "reviewList"), "takerPicker(actions)") || !strings.Contains(p, "act('/admin-actions/session', { sessionId: sel.value }") {
+		t.Error("nothing lets the admin choose among several pinned sessions")
+	}
 	if !strings.Contains(jsFunc(t, app, "reviewList"), "adminActionCard(") {
 		t.Error("the review list shows the requests")
 	}
