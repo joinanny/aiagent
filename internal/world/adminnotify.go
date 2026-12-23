@@ -51,6 +51,9 @@ func notice(a AdminAction) string {
 	if a.Status == actionDone && actionCommitRE.MatchString(a.MergeCommit) && (a.UAT == "pending" || a.UAT == "na" || a.UAT == "passed" || a.UAT == "failed") {
 		lines = append(lines, "MR: !"+strconv.Itoa(a.MRIID), "merge commit: "+a.MergeCommit, "UAT: "+a.UAT)
 	}
+	if a.Status == actionDone && actionImageRE.MatchString(a.Image) {
+		lines = append(lines, "image: "+a.Image)
+	}
 	return strings.Join(lines, "\n")
 }
 

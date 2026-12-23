@@ -121,6 +121,7 @@ func TestAdminActionsInBrowser(t *testing.T) {
 	shot("owner-dialog-pending-desktop")
 	click("#reviewSide", "Approve the MR")
 	statusIs(made, "approved")
+	writeFile(t, bundlePath(e.store.dir, made), "fetched")
 	dispatch(e) // no admin session is pinned: it says why it waits
 	p.eval(t, "$('reviewDlg').close(), reloadReviews()", nil)
 	p.waitFor(t, "why it waits", "document.body.innerText.includes('No pinned admin session is running')")

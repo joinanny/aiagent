@@ -143,8 +143,9 @@ sudo ./packaging/setup.sh --site ชื่อไซต์
 1. ครั้งแรก สร้างไฟล์ `merge-repos.json` ใน state folder ของ service หลัก (ชื่อ = ชื่อโฟลเดอร์ repo, `rooms` ต้องไม่ว่าง): `{"aiagent": {"project": "group/aiagent", "target": "develop", "rooms": ["gon"]}}`
 2. ปักหมุด session admin (Claude Code) ไว้ **หนึ่งเดียว** ไม่มีหรือมีหลายตัว คำขอจะค้างและบอกเหตุผล
 3. กด **ผ่าน** หน้ารีวิวของห้อง แล้วกด **อนุมัติ MR** ใน **คำขอให้ admin ทำต่อ** (ไม่อนุมัติต้องใส่เหตุผล)
-4. session admin ได้ข้อความพร้อมไฟล์ bundle แล้ว push เปิด MR และ merge จบด้วย `aiagent admin-action done <id> --mr N --commit SHA --uat pending|na` หรือ `aiagent admin-action failed <id> --code push|mr|pipeline|merge|other`
-5. **ส่งอีกครั้ง** ใช้เมื่อไม่สำเร็จ ข้อความรอบใหม่บอกให้ตรวจ branch และ MR เดิมก่อน ระบบไม่ส่งซ้ำเอง
+4. session admin ได้ข้อความพร้อมไฟล์ bundle แล้ว push เปิด MR และ merge จบด้วย `aiagent admin-action done <id> --mr N --commit SHA --uat passed|failed|pending|na [--image REF]` หรือ `aiagent admin-action failed <id> --code push|mr|pipeline|merge|other`
+5. session admin ดึงงานเองก็ได้: `aiagent admin-action list` ดูรายการที่อนุมัติแล้ว `aiagent admin-action start <id>` รับงาน (สถานะ **admin กำลังทำ** ไม่มีใครรับซ้ำ) ห้องเห็นเฉพาะสถานะ เลข MR และ image ของรายการตัวเอง
+6. **ส่งอีกครั้ง** ใช้เมื่อไม่สำเร็จ ข้อความรอบใหม่บอกให้ตรวจ branch และ MR เดิมก่อน ระบบไม่ส่งซ้ำเอง
 
 ห้องต้องใช้ aiagent รุ่นเดียวกันจึงสร้าง bundle ได้ (ไม่เกิน 20 MB) เลข MR และสถานะ UAT เป็นค่าที่ session admin รายงานเอง
 

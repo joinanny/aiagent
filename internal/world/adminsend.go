@@ -119,8 +119,12 @@ func adminMessage(a AdminAction, bundle string) (string, error) {
 	if a.DeployUAT {
 		lines = append(lines, uatLine)
 	}
+	image := ""
+	if a.DeployUAT {
+		image = " --image REF"
+	}
 	lines = append(lines,
-		"รายงาน: aiagent admin-action done "+a.ID+" --mr N --commit SHA --uat "+uat,
+		"รายงาน: aiagent admin-action done "+a.ID+" --mr N --commit SHA --uat "+uat+image,
 		"ถ้าไม่สำเร็จ: aiagent admin-action failed "+a.ID+" --code push|mr|pipeline|merge|other")
 	return strings.Join(lines, "\n"), nil
 }
@@ -173,6 +177,14 @@ func (s *Service) dispatchAdminActions(ctx context.Context) {
 		}
 	}
 	for _, a := range approved {
+		// fetched before a session is looked for: an admin session may also
+		// take the request itself (`aiagent admin-action start`)
+		if _, err := os.Stat(bundlePath(s.Store.dir, a.ID)); err != nil {
+			if _, err := s.fetchBundle(ctx, a); err != nil {
+				s.waitAction(a, truncateRunes(Redact(err.Error()), 300))
+				continue
+			}
+		}
 		ss, why := s.adminSession(ctx)
 		if why != "" {
 			s.waitAction(a, why)
@@ -257,7 +269,7 @@ func (s *Service) pruneBundles(list []AdminAction) {
 	keep := map[string]bool{}
 	for _, a := range list {
 		switch a.Status {
-		case actionApproved, actionSent, actionFailed:
+		case actionApproved, actionSent, actionDoing, actionFailed:
 			keep[a.ID] = true
 		}
 	}

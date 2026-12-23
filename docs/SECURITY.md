@@ -212,6 +212,11 @@ trusted on its own.
   may have typed something is never repeated by the service: the admin sends it
   again (the text then says to look for an existing branch, MR or merge first) or
   closes the request with a reason.
+- **The queue** (`aiagent admin-action list`, `start`) is read from the state
+  directory, which only the service's own OS user can read: a room can neither
+  list it nor see the admin's tokens. `start` takes one approved request, so it is
+  not typed into a session as well. A room sees its own requests only: status, MR
+  number, merge commit, UAT state and image.
 - **Left to trust:** the branch name is readable text; the merge request's
   number, merge commit and UAT state are what the admin session reports
   (`aiagent admin-action`, anyone who may write the state directory) and are

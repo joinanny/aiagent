@@ -576,11 +576,11 @@ function adminActionButtons (a, userRole) {
   // an approved one is sent by the service itself; a failed one, or a sent one
   // never reported, needs a person
   if (a.status === 'approved') return ['close']
-  return a.status === 'failed' || a.status === 'sent' ? ['retry', 'close'] : []
+  return ['failed', 'sent', 'doing'].includes(a.status) ? ['retry', 'close'] : []
 }
 function adminActionCard (a) {
   const words = {
-    pending: tr('รออนุมัติ MR'), approved: tr('อนุมัติแล้ว รอส่งให้ admin'), sent: tr('ส่งให้ session admin แล้ว'),
+    pending: tr('รออนุมัติ MR'), approved: tr('อนุมัติแล้ว รอส่งให้ admin'), sent: tr('ส่งให้ session admin แล้ว'), doing: tr('admin กำลังทำ'),
     done: tr('เสร็จแล้ว'), failed: tr('ไม่สำเร็จ'), rejected: tr('ไม่อนุมัติแล้ว'), superseded: tr('ถูกแทนที่แล้ว')
   }
   const buttons = adminActionButtons(a, isUser())
@@ -603,7 +603,7 @@ function adminActionCard (a) {
     h('b', null, a.repo.split('/').pop() + ' · ' + a.branch),
     h('small', null, tr('จากห้อง ') + a.room + ' · ' + (words[a.status] || a.status) + ' · ' + ago(a.createdAt)),
     h('dl', { class: 'kv' }, row('project', a.project), row('target', a.target), row('commit', a.commit),
-      row('MR', a.mrIid ? '!' + a.mrIid : ''), row('merge', a.mergeCommit), row('UAT', a.uat !== 'na' ? a.uat : ''), row('error', a.failCode)),
+      row('MR', a.mrIid ? '!' + a.mrIid : ''), row('merge', a.mergeCommit), row('UAT', a.uat !== 'na' ? a.uat : ''), row('image', a.image), row('error', a.failCode)),
     a.reason ? h('p', null, a.reason) : null,
     a.status === 'approved' && a.waiting ? h('p', null, serverText(a.waiting)) : null,
     a.deployUat ? h('p', null, tr('สั่ง deploy ขึ้น UAT หลัง merge ด้วย')) : null,
