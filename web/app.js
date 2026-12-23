@@ -2669,6 +2669,7 @@ function renderInspector () {
         if (fresh) fresh.replaceWith(keepLog)
         keepLog.scrollTop = logTop
         box.scrollTop = top
+        chatPin(keepLog) // the new panel may leave the chat a smaller box
       }
       if (tab === 'chat') updateChat(!keepLog)
       return
@@ -3275,9 +3276,72 @@ function copyText (text, btn, secret) {
   } catch (e) { failed() }
 }
 
+// ----- staying on the newest message -----
+// The chat follows its newest message until the reader scrolls up, and again
+// once they are back at the foot. "At the foot" cannot be read off the
+// distance alone: the box also changes size by itself (the full window while
+// typing, a line more in the header, a picture or font that arrives late), and
+// that was taken for the reader scrolling up.
+const chatFoot = 80
+// chatFollow: whether to go on following, from the box before and now
+// ({ top, view, height }). Only a reader moves the top back while the foot is
+// out of sight; a box that grows or shrinks by itself leaves the top alone.
+function chatFollow (follow, was, now) {
+  if (now.height - now.top - now.view < chatFoot) return true
+  return now.top < was.top ? false : follow
+}
+const chatBoxOf = log => ({ top: log.scrollTop, view: log.clientHeight, height: log.scrollHeight })
+// chatPin puts a followed chat back at its foot; toFoot goes there anyway.
+function chatPin (log, toFoot) {
+  // a scroll whose event has not come yet counts too
+  log._follow = toFoot || chatFollow(log._follow, log._was, chatBoxOf(log))
+  if (log._follow) log.scrollTop = log.scrollHeight
+  log._was = chatBoxOf(log)
+  showLatestBtn()
+}
+// chatEdit changes what is in the chat. Taking messages out and putting others
+// in moves the top for a moment; only what the reader did before counts.
+function chatEdit (log, change) {
+  log._follow = chatFollow(log._follow, log._was, chatBoxOf(log))
+  change()
+  if (log._follow) log.scrollTop = log.scrollHeight
+  log._was = chatBoxOf(log)
+  showLatestBtn()
+}
+function showLatestBtn () {
+  const log = $('insp').querySelector('.chatLog')
+  const btn = $('insp').querySelector('.toLatest')
+  if (log && btn) btn.hidden = !!log._follow
+}
+function followChat (log) {
+  log._follow = true
+  log._was = chatBoxOf(log)
+  log.addEventListener('scroll', () => {
+    const now = chatBoxOf(log)
+    log._follow = chatFollow(log._follow, log._was, now)
+    log._was = now
+    showLatestBtn()
+  }, { passive: true })
+  // the box itself, and every message in it: a picture, a font or a line that
+  // arrives late grows one after it was drawn
+  const sizes = new ResizeObserver(() => chatPin(log))
+  sizes.observe(log)
+  new MutationObserver(list => {
+    for (const m of list) {
+      for (const n of m.removedNodes) if (n.nodeType === 1) sizes.unobserve(n)
+      for (const n of m.addedNodes) if (n.nodeType === 1) sizes.observe(n)
+    }
+    chatPin(log)
+  }).observe(log, { childList: true })
+}
 function chatPanel (sess) {
   const log = h('div', { class: 'chatLog', 'aria-live': 'polite', 'data-sid': sess.sessionId }, h('p', { class: 'note' }, tr('กำลังโหลดบทสนทนา…')))
-  const parts = [log]
+  followChat(log)
+  const latest = h('button', { type: 'button', class: 'toLatest', hidden: '', onclick: () => {
+    const now = $('insp').querySelector('.chatLog') // a redraw keeps the old log
+    if (now) chatPin(now, true)
+  } }, '↓ ' + tr('ล่าสุด'))
+  const parts = [h('div', { class: 'chatLogWrap' }, log, latest)]
   // A held message the agent later refused is not "waiting": it is never
   // tried again, and saying "will type when free" hid that it never went.
   // a message this page or the app sent has its own status and queue bar
@@ -3312,18 +3376,20 @@ function drawSending (follow) {
   const log = $('insp').querySelector('.chatLog')
   if (!log) return
   const old = log.querySelector('.msg.sending')
-  if (old) old.remove()
   const s = st.sending
-  if (!s || !st.sel || st.sel.id !== s.sid) return
-  const top = log.scrollTop
-  const lost = s.sent && s.delivery === 'unknown'
-  log.append(h('div', { class: 'msg user sending' + (s.sent ? ' sent' : '') + (lost ? ' lost' : '') },
+  const show = s && st.sel && st.sel.id === s.sid
+  if (!old && !show) return
+  const lost = show && s.sent && s.delivery === 'unknown'
+  const next = show && h('div', { class: 'msg user sending' + (s.sent ? ' sent' : '') + (lost ? ' lost' : '') },
     h('div', { class: 'who2' }, tr('ผู้ใช้') + ' · ' + (lost ? '⚠ ' + tr('ยังไม่ยืนยันว่าถึง agent') : s.sent ? tr('ส่ง agent แล้ว') : tr('กำลังส่ง…'))),
-    mdBody(s.text, 'body')))
+    mdBody(s.text, 'body'))
+  chatEdit(log, () => {
+    if (old) old.remove()
+    if (next) log.append(next)
+  })
   // a message just sent is shown; a reader scrolled up while it waits stays
   // where they are when the chat refreshes
-  if (old && follow === false) log.scrollTop = top
-  else log.scrollTop = log.scrollHeight
+  if (next && !(old && follow === false)) chatPin(log, true)
 }
 
 // ----- what became of each sent message (sent.go) -----
@@ -3374,29 +3440,31 @@ function sentFrom (m) {
 function drawOutgoing () {
   const log = $('insp').querySelector('.chatLog')
   if (!log || !st.sel) return
-  log.querySelectorAll('.msg.outgoing, .msg .sentRow, .msg .who2 .sentChip').forEach(el => el.remove())
-  const list = sentOf(st.sel.id)
-  const users = [...log.querySelectorAll('.msg.user')].filter(el => el._k)
-  for (const m of list.filter(x => x.status === 'started' || (x.status === 'failed' && x.cliError))) {
-    const el = [...users].reverse().find(u => sentKey(u._text) === sentKey(m.text))
-    // on the first line, beside "You · time"
-    const head = el && el.querySelector('.who2')
-    if (head) head.append(sentChip(m))
-    else if (el) el.append(h('div', { class: 'sentRow' }, sentChip(m)))
-  }
-  const sess = allSessions().find(x => x.sessionId === st.sel.id)
-  // failed and unknown both offer send again and clear
-  const retryable = m => m.status === 'failed' || m.status === 'unknown'
-  for (const m of list.filter(x => ['queued', 'sending', 'delivered', 'failed', 'unknown'].includes(x.status) && !(x.status === 'failed' && x.cliError))) {
-    log.append(h('div', { class: 'msg user outgoing ' + m.status },
-      h('div', { class: 'who2' }, sentFrom(m) + ' · ' + fmtTime(m.sentAt)),
-      h('div', { class: 'body plain' }, m.text),
-      h('div', { class: 'sentRow' }, sentChip(m),
-        m.status === 'failed' && m.error ? h('small', null, serverText(m.error)) : null,
-        m.resentAs ? h('small', null, tr('ส่งซ้ำแล้ว — เก็บรายการนี้ไว้ให้ดูว่าซ้ำหรือไม่')) : null,
-        retryable(m) && sess && !m.resentAs ? h('button', { type: 'button', class: 'ghost', onclick: () => resendSent(sess, m) }, tr('ส่งอีกครั้ง')) : null,
-        retryable(m) && m.canCancel ? h('button', { type: 'button', class: 'ghost', onclick: () => cancelSent(m, true) }, tr('ล้างรายการ')) : null)))
-  }
+  chatEdit(log, () => {
+    log.querySelectorAll('.msg.outgoing, .msg .sentRow, .msg .who2 .sentChip').forEach(el => el.remove())
+    const list = sentOf(st.sel.id)
+    const users = [...log.querySelectorAll('.msg.user')].filter(el => el._k)
+    for (const m of list.filter(x => x.status === 'started' || (x.status === 'failed' && x.cliError))) {
+      const el = [...users].reverse().find(u => sentKey(u._text) === sentKey(m.text))
+      // on the first line, beside "You · time"
+      const head = el && el.querySelector('.who2')
+      if (head) head.append(sentChip(m))
+      else if (el) el.append(h('div', { class: 'sentRow' }, sentChip(m)))
+    }
+    const sess = allSessions().find(x => x.sessionId === st.sel.id)
+    // failed and unknown both offer send again and clear
+    const retryable = m => m.status === 'failed' || m.status === 'unknown'
+    for (const m of list.filter(x => ['queued', 'sending', 'delivered', 'failed', 'unknown'].includes(x.status) && !(x.status === 'failed' && x.cliError))) {
+      log.append(h('div', { class: 'msg user outgoing ' + m.status },
+        h('div', { class: 'who2' }, sentFrom(m) + ' · ' + fmtTime(m.sentAt)),
+        h('div', { class: 'body plain' }, m.text),
+        h('div', { class: 'sentRow' }, sentChip(m),
+          m.status === 'failed' && m.error ? h('small', null, serverText(m.error)) : null,
+          m.resentAs ? h('small', null, tr('ส่งซ้ำแล้ว — เก็บรายการนี้ไว้ให้ดูว่าซ้ำหรือไม่')) : null,
+          retryable(m) && sess && !m.resentAs ? h('button', { type: 'button', class: 'ghost', onclick: () => resendSent(sess, m) }, tr('ส่งอีกครั้ง')) : null,
+          retryable(m) && m.canCancel ? h('button', { type: 'button', class: 'ghost', onclick: () => cancelSent(m, true) }, tr('ล้างรายการ')) : null)))
+    }
+  })
 }
 // queuePreview is the one line the queue card shows for a message: its first
 // 80 characters without the attachment lines the composer appends, or, when
@@ -3494,9 +3562,12 @@ function drawMessages (log, msgs) {
   const shown = [...log.children].filter(el => el._k)
   const keys = msgs.map(msgKey)
   if (!msgs.length || shown.length !== log.children.length || !shown.length) {
-    // first draw, or nothing to keep (a placeholder note)
+    // first draw, or nothing to keep (a placeholder note). A reader who had
+    // scrolled up keeps their distance from the foot, not the top of the box.
+    const fromFoot = log.scrollHeight - log.scrollTop
     log.replaceChildren(...(msgs.length ? msgs.map(msgNode) : [h('p', { class: 'note' }, tr('ยังไม่มีข้อความ'))]))
     if (sending) log.append(sending)
+    log.scrollTop = log._follow ? log.scrollHeight : Math.max(0, log.scrollHeight - fromFoot)
     return
   }
   // the window moved on: the oldest shown messages are gone from it
@@ -3543,10 +3614,9 @@ async function updateChat (force) {
     const log = $('insp').querySelector('.chatLog')
     if (!log || (!force && st.chatSig === sig)) return
     st.chatSig = sig
-    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80
-    drawMessages(log, msgs)
-    if (force || nearBottom) log.scrollTop = log.scrollHeight
-    drawSending(force || nearBottom)
+    chatEdit(log, () => drawMessages(log, msgs))
+    if (force) chatPin(log, true)
+    drawSending(log._follow)
     drawOutgoing()
     const lastAgent = [...msgs].reverse().find(m => m.role === 'assistant')
     st.suggest = suggestFrom(lastAgent ? lastAgent.text : '')

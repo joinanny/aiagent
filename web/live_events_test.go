@@ -110,7 +110,7 @@ func TestRefreshKeepsTheReadersPlace(t *testing.T) {
 	if strings.Contains(chat, "msgs.map(") || !strings.Contains(chat, "drawMessages(log, msgs)") || !strings.Contains(chat, "!log.querySelector('.msg')") {
 		t.Errorf("updateChat must not rebuild the whole log")
 	}
-	if !strings.Contains(chat, "if (force || nearBottom) log.scrollTop = log.scrollHeight") {
+	if !strings.Contains(chat, "chatEdit(log, () => drawMessages(log, msgs))") || !strings.Contains(jsFunc(t, app, "chatEdit"), "if (log._follow) log.scrollTop = log.scrollHeight") {
 		t.Errorf("the chat follows new messages only for a reader at the bottom")
 	}
 	draw := jsFunc(t, app, "drawMessages")

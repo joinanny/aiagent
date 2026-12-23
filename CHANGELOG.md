@@ -3,6 +3,12 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.35.1 (2026-12-23)
+
+- fix(chat): the conversation jumped away from its newest message when its box changed size (the full window while typing, the on-screen keyboard, a picture or font that arrived late), and a full redraw threw a reader to the top. It follows the newest message until the reader scrolls up, and keeps their place after that.
+- fix(chat): on a tablet held upright the page scrolled instead of the chat, which opened at its oldest message. The chat has its own box there now.
+- feat(chat): "↓ Latest" at the foot of the chat goes back to the newest message; it shows only while scrolled up.
+
 ## v1.35.0 (2026-12-23)
 
 - change(reviews): a room's user reviews and passes their own room's work again, on the web and their phone (admin only since 1.33.0). The pass sends the merge request to the admin by itself; only the admin approves the merge. The admin's card marks work the room passed itself and opens its review and code changes.
