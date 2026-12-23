@@ -181,3 +181,43 @@ func TestReviewSendToADoneJobAttachesInsteadOfResumingACopy(t *testing.T) {
 		t.Fatalf("review not recorded as sent: %+v", got)
 	}
 }
+
+// A page filed over ssh from another machine names a session this one does
+// not have, or none: the admin picks a running session here to take the answer
+// (owner, 2026-12-23: every such answer was copied and pasted by hand).
+func TestReviewSendToASessionTheAdminPicks(t *testing.T) {
+	for name, own := range map[string]string{"no session": "", "a session of another machine": "eeee5555-0000-0000-0000-000000000000"} {
+		t.Run(name, func(t *testing.T) {
+			e := workingJobEnv(t)
+			tok, _ := e.store.Enable("test")
+			r := reviewFor(t, e, own, "")
+			send := func(to string) (int, map[string]any) {
+				nextWrite(e)
+				code, m, _ := e.do(t, "POST", "/aiagent/api/reviews/"+r.ID+"/decision", tok, strings.Replace(oneItem, `"send":true`, `"send":true,"sendTo":"`+to+`"`, 1))
+				return code, m
+			}
+			for _, bad := range []string{"ffff6666-0000-0000-0000-000000000000", "../x", "c"} {
+				if code, m := send(bad); code == 200 || e.col.Reviews()[0].Status != "open" {
+					t.Fatalf("sent to %q: %d %v", bad, code, m)
+				}
+			}
+			if code, m := send(workingJob); code != 200 {
+				t.Fatalf("send: %d %v", code, m)
+			}
+			got := e.col.Reviews()[0]
+			if got.Status != "revise" || got.SentAt == nil || got.SentTo != workingJob || got.SessionID != own {
+				t.Fatalf("review = %+v", got)
+			}
+			// typed once; the session did not file the page, so the text says so
+			n := 0
+			for _, text := range typedTexts(e) {
+				if strings.Contains(text, "ปุ่มเล็กไป") && strings.Contains(text, otherSessionLine) {
+					n++
+				}
+			}
+			if n != 1 {
+				t.Fatalf("typed %d times: %q", n, typedTexts(e))
+			}
+		})
+	}
+}

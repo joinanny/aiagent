@@ -43,7 +43,7 @@ func TestReviewTabListsFiledReviewPages(t *testing.T) {
 func TestReviewSendClosesAndShowsTheSession(t *testing.T) {
 	app := readWebFile(t, "app.js")
 	dlg := jsFunc(t, app, "openReview")
-	if n := strings.Count(dlg, "if (sendIt) sentToSession(r)"); n != 2 {
+	if n := strings.Count(dlg, "if (sendIt) sentToSession(r, sendTo)"); n != 2 {
 		t.Errorf("both send paths (items and legacy) must hand off to sentToSession, found %d", n)
 	}
 	for _, path := range []string{"const finish = async", "const decideLegacy = async"} {
@@ -52,7 +52,7 @@ func TestReviewSendClosesAndShowsTheSession(t *testing.T) {
 			t.Fatalf("openReview has no %q", path)
 		}
 		body := dlg[i:]
-		ok, bad := strings.Index(body, "sentToSession(r)"), strings.Index(body, "catch (e)")
+		ok, bad := strings.Index(body, "sentToSession(r, sendTo)"), strings.Index(body, "catch (e)")
 		if ok < 0 || bad < 0 || ok > bad {
 			t.Errorf("%s: the hand-off must be on the success path, before the catch", path)
 		}

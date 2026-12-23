@@ -389,6 +389,8 @@ var EN = {
   'ส่งตรงไม่ได้: ': 'Cannot send directly: ',
   'session นี้รับข้อความจากเว็บไม่ได้': 'this session cannot take web messages',
   ' — กดคัดลอกแล้ววางเอง': ' — copy it and paste it yourself',
+  'หรือส่งให้ session ที่รันอยู่แทน': 'Or send it to a running session instead',
+  'เลือก session': 'Choose a session',
   'session นี้ไม่ได้รันอยู่และเปิดต่อจากเว็บไม่ได้ — กดคัดลอกแล้ววางเอง': 'This session is not running and cannot be resumed from the web — copy it and paste it yourself',
   ' กำลังทำงานอยู่ — เก็บข้อความไว้แล้ว จะพิมพ์ให้อัตโนมัติเมื่อว่าง': ' is busy — the reply is held and will be typed in as soon as it is idle',
   '✅ ส่งให้ ': '✅ Sent to ',
