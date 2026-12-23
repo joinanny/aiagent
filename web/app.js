@@ -2114,7 +2114,7 @@ async function updateMonitor (want) {
 
 // popContent: the Testing room's screen always starts with the reviews
 function popContent (key, want) {
-  return [...(key === 'test' ? [reviewList(true)] : []), ...monitorCards(want, st.monMsgs || {}, true)]
+  return [...(key === 'test' ? [reviewBox()] : []), ...monitorCards(want, st.monMsgs || {}, true)]
 }
 
 // A picture copied to the clipboard is attached like a picked file; text pastes
@@ -4545,11 +4545,9 @@ function reviewTakers (r, sessions) {
   return sessions.filter(x => x.live && x.messageVia && !x.readOnly && (x.room || '') === (r.owner || ''))
     .sort((a, b) => (b.role === 'admin') - (a.role === 'admin'))
 }
-// the requests worth a place in the list: those not ended, and for a room's
-// user how the last three ended. An ended one stays on its review's own page.
-function shownRequests (actions, userRole) {
-  const open = actions.filter(a => ['pending', 'approved', 'sent', 'doing', 'failed'].includes(a.status))
-  return userRole ? open.concat(actions.filter(a => !open.includes(a)).slice(0, 3)) : open
+// the requests that have not ended; an ended one stays on its review's own page
+function shownRequests (actions) {
+  return actions.filter(a => ['pending', 'approved', 'sent', 'doing', 'failed'].includes(a.status))
 }
 // several pinned admin sessions: which one takes the requests is the admin's to
 // say, once; until then every approved request waits
@@ -4566,10 +4564,24 @@ function takerPicker (actions) {
       setTimeout(reloadReviews, 21000) // the next round sends the first one
     }) }, tr('ใช้ session นี้'))))
 }
-function reviewList (inPop) {
+// What the review list shows: only what still waits (each page load starts
+// there), or the finished work too.
+function reviewFilter (redraw) {
+  const opt = (value, label) => h('option', { value, selected: (value === 'all') === !!st.revAll }, label)
+  return h('select', { class: 'revFilter', 'aria-label': tr('เลือกงานที่แสดง'), onchange: e => { st.revAll = e.currentTarget.value === 'all'; redraw() } },
+    opt('open', tr('เฉพาะที่ค้างอยู่')), opt('all', tr('ทั้งหมด')))
+}
+// the list with its choice, for the test room's screen
+function reviewBox () {
+  const box = h('div')
+  const draw = () => box.replaceChildren(reviewFilter(draw), reviewList(st.revAll, true))
+  draw()
+  return box
+}
+function reviewList (withPast, alone) {
   const all = st.reviews || []
   const open = all.filter(r => r.status === 'open')
-  const recent = inPop ? all.filter(r => r.status !== 'open').slice(0, 5) : []
+  const past = withPast ? all.filter(r => r.status !== 'open') : []
   const row = r => {
     const sess = sessOfReview(r)
     return h('button', { type: 'button', class: 'revItem ' + r.status, onclick: () => { if ($('screenPop').open) $('screenPop').close(); openReview(r.id) } },
@@ -4579,13 +4591,15 @@ function reviewList (inPop) {
       h('small', null, (r.owner ? tr('จากห้อง ') + r.owner + ' · ' : '') + (sess ? sess.displayName : r.runtime === 'codexCli' ? 'Codex' : tr('ไม่ระบุ session')) + ' · ' + ago(r.createdAt)),
       r.summary ? h('p', null, r.summary) : null)
   }
-  const actions = shownRequests(st.actions || [], isUser())
+  const actions = shownRequests(st.actions || [])
+  const ended = withPast ? (st.actions || []).filter(a => !actions.includes(a)) : []
   return h('div', { class: 'revList' },
     actions.length ? h('h3', null, tr('คำขอให้ admin ทำต่อ')) : null,
     takerPicker(actions), actions.map(a => adminActionCard(a)),
-    h('h3', null, tr('งานรอตรวจ (') + open.length + ')' + (inPop ? '' : tr(' · ห้องทดสอบ'))),
+    h('h3', null, tr('งานรอตรวจ (') + open.length + ')' + (alone ? '' : tr(' · ห้องทดสอบ'))),
     open.length ? open.map(row) : h('p', { class: 'note' }, tr('ยังไม่มีหน้าตรวจงาน — ให้ agent สร้างหน้า HTML สรุปงานแล้วรัน: aiagent review --title "…" page.html')),
-    recent.length ? h('h3', null, tr('ตรวจแล้วล่าสุด')) : null, recent.map(row))
+    ended.length ? h('h3', null, tr('คำขอที่จบแล้ว')) : null, ended.map(a => adminActionCard(a)),
+    past.length ? h('h3', null, tr('ตรวจแล้วล่าสุด')) : null, past.map(row))
 }
 
 function reviewTitleOf (id) {
@@ -8822,16 +8836,20 @@ async function sendToPM (ta) {
 function renderTaskReview () {
   const box = $('review')
   const pages = openPages()
+  const listed = pages.length || shownRequests(st.actions || []).length || st.revAll
   if (!st.tasks) {
-    st.rvKey = ''
+    // drawn again only for news or a new minute: a poll must not shut an open choice
+    const key = JSON.stringify(['pages', isUser(), st.reviews, st.actions, st.revAll, Math.floor(Date.now() / 60000)])
+    if (key === st.rvKey && box.childElementCount) return
+    st.rvKey = key
     // users have no task board: their review tab is the pages agents filed
-    if (isUser()) { box.replaceChildren(reviewList(true)); return }
-    box.replaceChildren(pages.length || (st.actions || []).length ? reviewList(false) : '', h('div', { class: 'tasksEmpty' }, tr('ระบบงานยังไม่เปิดบนเครื่องนี้ — อัปเดต aiagent แล้ว restart service')))
+    if (isUser()) { box.replaceChildren(reviewFilter(renderTaskReview), reviewList(st.revAll, true)); return }
+    box.replaceChildren(reviewFilter(renderTaskReview), listed ? reviewList(st.revAll) : '', h('div', { class: 'tasksEmpty' }, tr('ระบบงานยังไม่เปิดบนเครื่องนี้ — อัปเดต aiagent แล้ว restart service')))
     return
   }
   const byNew = (a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)
   const waiting = st.tasks.filter(t => t.status === 'awaitingReview').sort(byNew)
-  const done = st.tasks.filter(t => t.status === 'completed').sort(byNew).slice(0, 5)
+  const done = st.revAll ? st.tasks.filter(t => t.status === 'completed').sort(byNew) : []
   if (st.rvOpen && !st.tasks.some(t => t.taskId === st.rvOpen)) st.rvOpen = null
   if (!st.rvOpen && waiting.length) st.rvOpen = waiting[0].taskId
   const cur = st.tasks.find(t => t.taskId === st.rvOpen)
@@ -8841,7 +8859,7 @@ function renderTaskReview () {
   // The diff is read from git, so it is fetched when the task changes and
   // while a second opinion is on its way — not on every poll.
   if (cur && !st.rvLoading && (st.rvFor !== want || running)) loadTaskReview(want, cur.taskId)
-  const key = JSON.stringify([waiting.map(t => [t.taskId, t.title]), done.map(t => t.taskId), pages.map(r => [r.id, r.title]), st.actions, st.rvOpen, st.rvErr, have, running && ago(have.advisory.at)])
+  const key = JSON.stringify([waiting.map(t => [t.taskId, t.title]), done.map(t => t.taskId), (st.revAll ? st.reviews || [] : pages).map(r => [r.id, r.title, r.status]), st.actions, st.revAll, st.rvOpen, st.rvErr, have, running && ago(have.advisory.at)])
   if (key === st.rvKey && box.childElementCount) return
   st.rvKey = key
   const card = t => h('button', {
@@ -8854,8 +8872,9 @@ function renderTaskReview () {
   h('div', { class: 'tmeta' }, t.projectId + (t.provider ? ' · ' + t.provider : '') + ' · ' + ago(t.updatedAt)))
   const list = h('div', { class: 'rvList' },
     h('h2', null, tr('รอคุณตรวจ (') + (waiting.length + pages.length) + ')'),
+    reviewFilter(renderTaskReview),
     waiting.length ? waiting.map(card) : pages.length ? null : h('div', { class: 'tasksEmpty' }, tr('ไม่มีงานรอตรวจ — งานจะมาที่นี่เมื่อ agent รายงานว่าเสร็จและระบบตรวจขั้นแรกผ่าน')),
-    pages.length || (st.actions || []).length ? reviewList(false) : null,
+    listed ? reviewList(st.revAll) : null,
     done.length ? h('h3', null, tr('อนุมัติแล้วล่าสุด')) : null,
     done.map(card))
   let detail

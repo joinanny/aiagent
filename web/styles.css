@@ -846,6 +846,7 @@ body:not([data-phase="night"]) .focusHint { color: #2C3654 }
 
 /* ---------- v15: accounts, reviews ---------- */
 .revList { margin: 4px 0 8px }
+.revFilter { display: block; min-height: 40px; max-width: 100%; margin: 4px 0 8px }
 .revItem { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 6px 0; padding: 10px 12px; text-align: left; border-radius: 12px; background: var(--sky3); border: 1px solid var(--line); border-left: 4px solid #A08BEA; color: inherit; font: inherit; cursor: pointer }
 .revItem:hover { border-color: #A08BEA }
 .revItem.approved { border-left-color: var(--brand); opacity: .8 }

@@ -21,13 +21,13 @@ func TestAdminActionButtonsFollowStatusAndRole(t *testing.T) {
 	}
 }
 
-// A closed or finished request leaves the admin's list at once (it stays on its
-// review); a room's user still sees how the last ones ended.
-func TestOnlyOpenRequestsStayInTheAdminsList(t *testing.T) {
+// A closed or finished request leaves the list at once, for the admin and for a
+// room's user; "All" brings it back.
+func TestOnlyOpenRequestsStayInTheList(t *testing.T) {
 	var got []string
 	runChipJSWith(t, "", []string{"shownRequests"}, `const all = ['pending', 'approved', 'sent', 'doing', 'failed', 'done', 'rejected', 'superseded', 'done'].map(status => ({ status }))
-	console.log(JSON.stringify([false, true].map(user => shownRequests(all, user).map(a => a.status).join(','))))`, &got)
-	if want := "pending,approved,sent,doing,failed|pending,approved,sent,doing,failed,done,rejected,superseded"; strings.Join(got, "|") != want {
+	console.log(JSON.stringify([shownRequests(all).map(a => a.status).join(',')]))`, &got)
+	if want := "pending,approved,sent,doing,failed"; strings.Join(got, "|") != want {
 		t.Errorf("shownRequests = %q, want %q", strings.Join(got, "|"), want)
 	}
 }
