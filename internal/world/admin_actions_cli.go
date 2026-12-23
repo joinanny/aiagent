@@ -21,7 +21,7 @@ import (
 )
 
 const adminActionUsage = `usage: aiagent admin-action [--state-dir DIR] COMMAND
-  done ID --mr N --commit SHA --uat pending|na
+  done ID --mr N --commit SHA --uat passed|failed|pending|na
                                       the merge request is merged: its number
                                       and the merge commit
   failed ID --code push|mr|pipeline|merge|other
@@ -41,7 +41,7 @@ func RunAdminAction(args []string, stdout io.Writer, dir string, lg *audit.Logge
 	fs.SetOutput(io.Discard)
 	mr := fs.Int("mr", 0, "merge request number")
 	commit := fs.String("commit", "", "merge commit")
-	uat := fs.String("uat", "", "pending or na")
+	uat := fs.String("uat", "", "passed, failed, pending or na")
 	code := fs.String("code", "", "where it failed")
 	if err := fs.Parse(args[2:]); err != nil || fs.NArg() != 0 {
 		return usage
@@ -53,7 +53,7 @@ func RunAdminAction(args []string, stdout io.Writer, dir string, lg *audit.Logge
 	now := time.Now().UTC()
 	switch sub {
 	case "done":
-		if *mr <= 0 || !actionCommitRE.MatchString(*commit) || (*uat != "pending" && *uat != "na") || *code != "" {
+		if *mr <= 0 || !actionCommitRE.MatchString(*commit) || !slices.Contains([]string{"passed", "failed", "pending", "na"}, *uat) || *code != "" {
 			return usage
 		}
 		rpc, to = "aiagent.adminActionDone", actionDone

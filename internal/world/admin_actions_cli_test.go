@@ -56,7 +56,7 @@ func TestAdminActionCLIOnlyReportsOnSentActions(t *testing.T) {
 		"no mr":        {"done", a.ID, "--commit", actionCommit, "--uat", "na"},
 		"mr not a num": {"done", a.ID, "--mr", "x", "--commit", actionCommit, "--uat", "na"},
 		"short commit": {"done", a.ID, "--mr", "7", "--commit", "abc", "--uat", "na"},
-		"bad uat":      {"done", a.ID, "--mr", "7", "--commit", actionCommit, "--uat", "passed"},
+		"bad uat":      {"done", a.ID, "--mr", "7", "--commit", actionCommit, "--uat", "maybe"},
 		"no uat":       {"done", a.ID, "--mr", "7", "--commit", actionCommit},
 		"bad code":     {"failed", a.ID, "--code", "because I say so"},
 		"extra":        {"failed", a.ID, "--code", "push", "more"},
@@ -86,7 +86,7 @@ func TestAdminActionCLIOnlyReportsOnSentActions(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := run("done", c.ID, "--mr", "8", "--commit", actionCommit, "--uat", "na"); err != nil || out != c.ID+"\tdone\n" {
+	if out, err := run("done", c.ID, "--mr", "8", "--commit", actionCommit, "--uat", "passed"); err != nil || out != c.ID+"\tdone\n" {
 		t.Fatalf("done after a failure = %q %v", out, err)
 	}
 	list, _ := st.list()

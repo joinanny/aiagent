@@ -39,6 +39,14 @@ func TestAdminActionWiringInTheApp(t *testing.T) {
 			t.Errorf("adminActionCard is missing %q", want)
 		}
 	}
+	for _, want := range []string{"act('/admin-actions', { reviewId: r.id, commit: shownCommit }", "askMerge,\n    handOver"} {
+		if !strings.Contains(dlg, want) {
+			t.Errorf("openReview is missing %q", want)
+		}
+	}
+	if !strings.Contains(card, "uat: uat.checked") {
+		t.Error("the UAT choice is not sent")
+	}
 	if !strings.Contains(jsFunc(t, app, "reviewList"), "adminActionCard(") {
 		t.Error("the review list shows the requests")
 	}
@@ -54,7 +62,7 @@ func TestAdminActionWordsAreTranslated(t *testing.T) {
 		src := readWebFile(t, f)
 		for _, key := range []string{
 			"คำขอให้ admin ทำต่อ", "อนุมัติ MR", "ไม่อนุมัติ", "เหตุผลที่ไม่อนุมัติ", "รออนุมัติ MR", "อนุมัติแล้ว รอส่งให้ admin",
-			"ส่งให้ session admin แล้ว", "ไม่อนุมัติแล้ว", "สร้างรายการรออนุมัติ MR แล้ว", "review ผ่านแล้ว แต่ไม่มีรายการ MR: ", "ส่งคำสั่งอีกครั้ง?", "ปิดรายการ", "เหตุผลที่ปิดรายการ", "กำลังส่งให้ session admin อยู่ รอสักครู่",
+			"ส่งให้ session admin แล้ว", "ไม่อนุมัติแล้ว", "สร้างรายการรออนุมัติ MR แล้ว", "review ผ่านแล้ว แต่ไม่มีรายการ MR: ", "ส่งคำสั่งอีกครั้ง?", "ปิดรายการ", "เหตุผลที่ปิดรายการ", "ขอ MR ของงานที่ผ่านแล้ว", "สร้างรายการขอ MR", "หลัง merge ให้ deploy ขึ้น UAT ด้วย", "หน้านี้ยังไม่ผ่านการตรวจ", "กำลังส่งให้ session admin อยู่ รอสักครู่",
 			// the server's reasons, translated whole (serverText)
 			"อ่านหน้าตรวจจากห้องไม่ได้", "หน้านี้ถูกตอบไปก่อนแล้ว", "หน้านี้ไม่ได้ผูกกับ commit (agent ส่งโดยไม่มี --repo)",
 			"commit บนจอไม่ตรงกับของหน้าตรวจ", "repo นี้ไม่อยู่ในรายการที่อนุญาตให้ห้องนี้ merge (merge-repos.json)",

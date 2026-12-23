@@ -70,7 +70,7 @@ var deviceRoutes = map[string][]string{
 		`/reviews/[A-Za-z0-9._-]+/(view|compose|decision)`,
 		// the second yes before a merge: an admin phone may give it (owner);
 		// userRoutes lists none of these
-		`/admin-actions/aa[0-9]{8}-[0-9]{6}-[0-9a-f]{8}/(approve|reject|retry)`,
+		`/admin-actions`, `/admin-actions/aa[0-9]{8}-[0-9]{6}-[0-9a-f]{8}/(approve|reject|retry)`,
 		// tied to the phone: they end with it (devices.go RevokeDevice)
 		`/tokens`, `/tokens/[0-9a-f]{12}/(revoke|reissue|duty)`, `/tokens/self/duty`,
 		// a pairing code for a user token the phone just made or reissued:

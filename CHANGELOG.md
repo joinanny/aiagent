@@ -3,6 +3,12 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.33.3 (2026-12-23)
+
+- feat(admin-actions): a room's page that was passed before (or whose pass made no request) has "Make the request" in its review: the admin's press records the merge request for the commit shown, and the separate approval still follows (`POST /aiagent/api/admin-actions`, admin and admin's phone, audited `aiagent.adminActionRequest`).
+- feat(admin-actions): "Also deploy to UAT after the merge" at approval adds one fixed line to the admin session's message (UAT only, never Production); `aiagent admin-action done` takes `--uat passed|failed` too.
+- change(admin-actions): the message asks the admin session to fetch the target branch into the shared checkout rooms clone from.
+
 ## v1.33.2 (2026-12-23)
 
 - fix(reviews): "Send to the agent" was greyed out for a page filed from another machine (over ssh) or without a session, so its answer had to be copied and pasted. The review dialog now offers the running sessions of the same room, admins first; the chosen one gets the answer with a line saying another session filed the page. Audited as part of `aiagent.reviewDecision`.
