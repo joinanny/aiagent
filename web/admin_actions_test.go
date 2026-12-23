@@ -21,6 +21,17 @@ func TestAdminActionButtonsFollowStatusAndRole(t *testing.T) {
 	}
 }
 
+// A closed or finished request leaves the admin's list at once (it stays on its
+// review); a room's user still sees how the last ones ended.
+func TestOnlyOpenRequestsStayInTheAdminsList(t *testing.T) {
+	var got []string
+	runChipJSWith(t, "", []string{"shownRequests"}, `const all = ['pending', 'approved', 'sent', 'doing', 'failed', 'done', 'rejected', 'superseded', 'done'].map(status => ({ status }))
+	console.log(JSON.stringify([false, true].map(user => shownRequests(all, user).map(a => a.status).join(','))))`, &got)
+	if want := "pending,approved,sent,doing,failed|pending,approved,sent,doing,failed,done,rejected,superseded"; strings.Join(got, "|") != want {
+		t.Errorf("shownRequests = %q, want %q", strings.Join(got, "|"), want)
+	}
+}
+
 func TestAdminActionWiringInTheApp(t *testing.T) {
 	app := readWebFile(t, "app.js")
 	dlg := jsFunc(t, app, "openReview")
