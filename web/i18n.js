@@ -437,6 +437,7 @@ var EN = {
   'สั่ง deploy ขึ้น UAT หลัง merge ด้วย': 'With a UAT deploy after the merge',
   'หลัง merge ให้ deploy ขึ้น UAT ด้วย': 'Also deploy to UAT after the merge',
   'หน้านี้ยังไม่ผ่านการตรวจ': 'This page has not been passed yet',
+  'admin กำลังทำ': 'The admin is working on it',
   'ปิดรายการ': 'Close request',
   'เหตุผลที่ปิดรายการ': 'Why it is closed',
   'กำลังส่งให้ session admin อยู่ รอสักครู่': 'It is being sent to the admin session; wait a moment',

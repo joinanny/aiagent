@@ -3,6 +3,12 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.34.0 (2026-12-23)
+
+- feat(admin-actions): the admin session can take work from the queue itself: `aiagent admin-action list [--json]` shows the approved requests, `start ID` takes one (status "doing", nobody else gets it) and prints what to do. The commit is fetched from the room as soon as the owner approves, so this also works with no pinned session.
+- feat(admin-actions): `done --image REF` records the deployed image; the room sees it with the MR number. "doing" is shown on the web, and a request stuck there can be sent again or closed.
+- fix(admin-actions): a request waited for ever when the admin session had ended its turn with a question in plain words ("needs an answer"). It is sent now, with a line that it is not the answer to that question; a menu on screen still blocks it.
+
 ## v1.33.3 (2026-12-23)
 
 - feat(admin-actions): a room's page that was passed before (or whose pass made no request) has "Make the request" in its review: the admin's press records the merge request for the commit shown, and the separate approval still follows (`POST /aiagent/api/admin-actions`, admin and admin's phone, audited `aiagent.adminActionRequest`).

@@ -39,11 +39,13 @@ const (
 
 	adminActionMerge = "merge"
 
-	// pending -> approved -> sent -> done | failed; pending -> rejected;
+	// pending -> approved -> sent -> doing -> done | failed (an admin session
+	// may start an approved one itself); any open one -> rejected;
 	// pending -> superseded
 	actionPending    = "pending"
 	actionApproved   = "approved"
 	actionSent       = "sent"
+	actionDoing      = "doing"
 	actionDone       = "done"
 	actionFailed     = "failed"
 	actionRejected   = "rejected"
@@ -88,7 +90,10 @@ type AdminAction struct {
 	AdminSessionID string     `json:"adminSessionId,omitempty"`
 	MRIID          int        `json:"mrIid,omitempty"`
 	MergeCommit    string     `json:"mergeCommit,omitempty"`
-	UAT            string     `json:"uat"` // na | pending | passed | failed
+	// Image is what the admin session says it deployed.
+	Image     string     `json:"image,omitempty"`
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	UAT       string     `json:"uat"` // na | pending | passed | failed
 	// DeployUAT: the admin asked for a UAT deploy after the merge.
 	DeployUAT      bool       `json:"deployUat,omitempty"`
 	FailCode       string     `json:"failCode,omitempty"`
@@ -358,7 +363,7 @@ func (st *adminActionStore) reject(id, reason, by string) (AdminAction, error) {
 	if reason == "" || utf8.RuneCountInString(reason) > adminActionReasonMax {
 		return AdminAction{}, ErrBadRequest("ต้องใส่เหตุผล ไม่เกิน 500 ตัวอักษร")
 	}
-	return st.change(id, []string{actionPending, actionApproved, actionSent, actionFailed}, func(a *AdminAction, now time.Time) error {
+	return st.change(id, []string{actionPending, actionApproved, actionSent, actionDoing, actionFailed}, func(a *AdminAction, now time.Time) error {
 		a.Status, a.Reason, a.DecidedAt, a.DecidedBy = actionRejected, Redact(reason), &now, by
 		a.Waiting, a.ResultAt, a.RoomNotifiedAt = "", nil, nil
 		return nil
@@ -368,14 +373,14 @@ func (st *adminActionStore) reject(id, reason, by string) (AdminAction, error) {
 // retry puts a record that was not sent, failed, or was sent and never
 // reported back to approved. The approval itself stands.
 func (st *adminActionStore) retry(id string) (AdminAction, error) {
-	return st.change(id, []string{actionApproved, actionSent, actionFailed}, func(a *AdminAction, _ time.Time) error {
+	return st.change(id, []string{actionApproved, actionSent, actionDoing, actionFailed}, func(a *AdminAction, _ time.Time) error {
 		if a.Status == actionSent && a.MessageID == "" {
 			return ErrConflict("กำลังส่งให้ session admin อยู่ รอสักครู่")
 		}
 		if a.Status != actionApproved {
 			a.Retries++
 		}
-		a.Status, a.SentAt, a.MessageID, a.AdminSessionID, a.FailCode, a.ResultAt, a.RoomNotifiedAt = actionApproved, nil, "", "", "", nil, nil
+		a.Status, a.SentAt, a.StartedAt, a.MessageID, a.AdminSessionID, a.FailCode, a.ResultAt, a.RoomNotifiedAt = actionApproved, nil, nil, "", "", "", nil, nil
 		return nil
 	})
 }

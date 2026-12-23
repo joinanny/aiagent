@@ -56,7 +56,10 @@ const usage = `aiagent — a village view of the AI coding agents running on thi
   aiagent statusline        Claude Code status line command; also records plan usage
   aiagent adopt PARENT CHILD... | --release CHILD...
                             put sessions under another session (audited)
-  aiagent admin-action done ID --mr N --commit SHA --uat passed|failed|pending|na
+  aiagent admin-action list [--all] [--json]
+  aiagent admin-action start ID
+                            the admin session's queue of approved merge requests
+  aiagent admin-action done ID --mr N --commit SHA --uat passed|failed|pending|na [--image REF]
   aiagent admin-action failed ID --code push|mr|pipeline|merge|other
                             the admin session reports how an approved merge
                             request ended (audited; it cannot approve one)
