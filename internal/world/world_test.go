@@ -510,9 +510,30 @@ func testWorkspaces() []workspaceEntry {
 	}
 }
 
+// loopTempDir is t.TempDir for a service under test: a write its background
+// work had already begun may land while the folder is being removed, which
+// t.TempDir reports as a failure of a test that passed ("directory not empty").
+func loopTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "aiagent-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for range 20 {
+			if os.RemoveAll(dir) == nil {
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Logf("left behind: %s", dir)
+	})
+	return dir
+}
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	dir := t.TempDir()
+	dir := loopTempDir(t)
 	e := &env{dir: dir, home: filepath.Join(dir, "home", "dev"), proc: filepath.Join(dir, "proc"), runs: filepath.Join(dir, "runs"), runner: &fakeRunner{}}
 	e.now = time.Date(2026, 11, 4, 10, 20, 0, 0, time.UTC)
 	for _, p := range []string{e.home, e.proc, e.runs} {

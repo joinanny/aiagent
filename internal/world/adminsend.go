@@ -10,6 +10,7 @@ package world
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/joinanny/aiagent/internal/audit"
 )
 
@@ -32,6 +34,7 @@ const (
 	waitNoAdmin   = "ไม่มี session admin ที่ปักหมุดและทำงานอยู่"
 	waitTwoAdmins = "มี session admin ที่ปักหมุดและทำงานอยู่มากกว่าหนึ่ง"
 	waitBusy      = "session admin ยังไม่ว่าง"
+	waitEarlier   = "รอคำขอก่อนหน้าของ repo นี้ให้จบก่อน"
 )
 
 const retryLine = "นี่คือการส่งซ้ำ: ก่อนทำ ให้ตรวจว่ามี branch, MR หรือการ merge ของ commit นี้อยู่แล้วหรือไม่ ถ้ามีให้ทำต่อจากของเดิม ห้ามสร้างซ้ำ"
@@ -63,8 +66,56 @@ func typedNothing(err error) bool {
 	return false
 }
 
-// adminSession is the one live Claude Code session of this service's own that
-// the admin pinned, or why there is not exactly one.
+// actionSessionFile keeps which pinned session takes the requests when there
+// are several.
+const actionSessionFile = "admin-action-session.json"
+
+func (s *Service) actionSession() string {
+	var v struct {
+		SessionID string `json:"sessionId"`
+	}
+	b, err := os.ReadFile(filepath.Join(s.Store.dir, actionSessionFile))
+	if err != nil || json.Unmarshal(b, &v) != nil || !sessionUUIDRE.MatchString(v.SessionID) {
+		return ""
+	}
+	return v.SessionID
+}
+
+// handleAdminActionSession chooses it: a session the admin has pinned.
+func (s *Service) handleAdminActionSession(c fiber.Ctx) error {
+	if identity(c).Role != RoleAdmin {
+		return c.Status(fiber.StatusForbidden).JSON(failEnv("AIAGENT_ADMIN_ONLY", "ต้องใช้ token ของ admin"))
+	}
+	var body struct {
+		SessionID string `json:"sessionId"`
+	}
+	if err := c.Bind().Body(&body); err != nil {
+		return badActionBody(c)
+	}
+	return s.mutate(c, "aiagent.adminActionSession", []string{body.SessionID}, func() (any, error) {
+		protectedMu.Lock()
+		list, err := s.readProtected()
+		protectedMu.Unlock()
+		if err != nil {
+			return nil, actionIO(err)
+		}
+		// kept as the id that was pinned: a resume gives the session a new one,
+		// which the pin's alias follows
+		i := slices.IndexFunc(list.Pinned, func(p string) bool { return p == body.SessionID || list.Aliases[p] == body.SessionID })
+		if i < 0 || !sessionUUIDRE.MatchString(list.Pinned[i]) {
+			return nil, ErrConflict("เลือกได้เฉพาะ session admin ที่ปักหมุดไว้")
+		}
+		b, _ := json.Marshal(fiber.Map{"sessionId": list.Pinned[i]})
+		if err := writeFileAtomic(filepath.Join(s.Store.dir, actionSessionFile), append(b, '\n'), 0o600); err != nil {
+			return nil, actionIO(err)
+		}
+		return fiber.Map{"sessionId": body.SessionID}, nil
+	})
+}
+
+// adminSession is the live Claude Code session of this service's own that takes
+// the requests: the only one the admin pinned, or the pinned one they chose. A
+// chosen one that is off is waited for; no other takes its place.
 func (s *Service) adminSession(ctx context.Context) (Session, string) {
 	protectedMu.Lock()
 	list, err := s.readProtected()
@@ -73,6 +124,9 @@ func (s *Service) adminSession(ctx context.Context) (Session, string) {
 		return Session{}, waitNoAdmin
 	}
 	pinned := idSet(withAliases(list.Pinned, list.Aliases))
+	if id := s.actionSession(); pinned[id] {
+		pinned = idSet(withAliases([]string{id}, list.Aliases))
+	}
 	own := filepath.Clean(s.Collector.serviceHome())
 	s.Collector.invalidate()
 	var found []Session
@@ -175,7 +229,12 @@ func (s *Service) dispatchAdminActions(ctx context.Context) {
 	s.pruneBundles(list)
 	s.notifyRooms(ctx, list)
 	var approved []AdminAction
+	// each merge moves the branch the project's next one lands on
+	underWay := map[string]bool{}
 	for _, a := range list {
+		if a.Status == actionDoing || a.Status == actionSent {
+			underWay[a.Project] = true
+		}
 		switch {
 		case a.Status == actionApproved:
 			approved = append(approved, a)
@@ -193,6 +252,10 @@ func (s *Service) dispatchAdminActions(ctx context.Context) {
 				s.waitAction(a, truncateRunes(Redact(err.Error()), 300))
 				continue
 			}
+		}
+		if underWay[a.Project] {
+			s.waitAction(a, waitEarlier)
+			continue
 		}
 		ss, why := s.adminSession(ctx)
 		if why != "" {

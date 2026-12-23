@@ -3,6 +3,22 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.35.2 (2026-12-23)
+
+- fix(admin-actions): with several admin sessions pinned, approved requests waited for ever. The admin now chooses once, in the Review list, which pinned session takes them (`POST /aiagent/api/admin-actions/session`, admin only, audited); the choice follows the session through a resume, and no other session takes its place when it is off.
+- feat(admin-actions): requests of one project are sent one after another, as each merge moves the branch the next one lands on.
+
+## v1.35.1 (2026-12-23)
+
+- fix(chat): the conversation jumped away from its newest message when its box changed size (the full window while typing, the on-screen keyboard, a picture or font that arrived late), and a full redraw threw a reader to the top. It follows the newest message until the reader scrolls up, and keeps their place after that.
+- fix(chat): on a tablet held upright the page scrolled instead of the chat, which opened at its oldest message. The chat has its own box there now.
+- feat(chat): "↓ Latest" at the foot of the chat goes back to the newest message; it shows only while scrolled up.
+
+## v1.35.0 (2026-12-23)
+
+- change(reviews): a room's user reviews and passes their own room's work again, on the web and their phone (admin only since 1.33.0). The pass sends the merge request to the admin by itself; only the admin approves the merge. The admin's card marks work the room passed itself and opens its review and code changes.
+- feat(admin-actions): a room's user can also ask for the merge of a page passed earlier ("Make the request").
+
 ## v1.34.1 (2026-12-23)
 
 - fix(admin-actions): a closed or finished request leaves the admin's list at once; it stays on its review's page. A room's user still sees how the last three ended. A request the admin is working on is listed with the open ones.

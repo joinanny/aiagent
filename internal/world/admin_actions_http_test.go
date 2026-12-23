@@ -200,18 +200,56 @@ func TestNoRequestWithoutTheAdminsPass(t *testing.T) {
 	}
 }
 
-func TestARoomsOwnPagesAndUsersMakeNoRequest(t *testing.T) {
+func TestARoomsOwnPagesMakeNoRequest(t *testing.T) {
 	e, admin, user, room, _ := actionEnv(t)
 	room.reviews[0].Status = "approved"
 	for _, path := range []string{"/reviews", "/snapshot"} {
 		e.do(t, "GET", apiPrefix+path, admin, "")
 	}
-	room.reviews[0].Status = "open"
-	if code, _ := decide(t, e, user, "", actionReview, passBody); code != 403 || room.decisions != 0 {
-		t.Fatalf("user decide = %d, room got %d", code, room.decisions)
-	}
+	_ = user
 	if list := actions(t, e); len(list) != 0 {
 		t.Fatalf("made %+v", list)
+	}
+}
+
+// The room's user passes their own work: that asks the admin for the merge and
+// gives nothing more. Approving stays with the admin.
+func TestARoomUsersPassAsksTheAdmin(t *testing.T) {
+	e, admin, user, room, _ := actionEnv(t)
+	code, got := decide(t, e, user, "", actionReview, passBody)
+	list := actions(t, e)
+	if code != 200 || room.decisions != 1 || len(list) != 1 || got["id"] != list[0].ID {
+		t.Fatalf("user decide = %d %v, list %+v", code, got, list)
+	}
+	a := list[0]
+	if a.Status != "pending" || a.PassedBy != "room" || a.Room != "room-a" || a.Commit != actionCommit {
+		t.Fatalf("record = %+v", a)
+	}
+	nextWrite(e)
+	if code, _, _ := e.do(t, "POST", apiPrefix+"/admin-actions/"+a.ID+"/approve", user, `{"commit":"`+actionCommit+`"}`); code != 403 {
+		t.Fatalf("the room approved its own merge: %d", code)
+	}
+	nextWrite(e)
+	if code, _, raw := e.do(t, "POST", apiPrefix+"/admin-actions/"+a.ID+"/approve", admin, `{"commit":"`+actionCommit+`"}`); code != 200 {
+		t.Fatalf("admin approve = %d %s", code, raw)
+	}
+}
+
+func TestAUserAsksOnlyForTheirOwnRoomsPage(t *testing.T) {
+	e, _, user, room, _ := actionEnv(t)
+	room.reviews[0].Status = "approved"
+	_, other, err := e.store.AddUser("room-b", "room-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"reviewId":"` + actionReview + `","commit":"` + actionCommit + `"}`
+	nextWrite(e)
+	if code, _, raw := e.do(t, "POST", apiPrefix+"/admin-actions", other, body); code == 200 || len(actions(t, e)) != 0 {
+		t.Fatalf("another room's user = %d %s", code, raw)
+	}
+	nextWrite(e)
+	if code, _, raw := e.do(t, "POST", apiPrefix+"/admin-actions", user, body); code != 200 || len(actions(t, e)) != 1 {
+		t.Fatalf("own page = %d %s", code, raw)
 	}
 }
 
@@ -398,9 +436,7 @@ func TestTheAdminAsksForTheMergeOfAPassedPage(t *testing.T) {
 		t.Fatalf("an open page: %d %s", code, raw)
 	}
 	room.reviews[0].Status = "approved"
-	if code, _ := ask(e, user, good); code != 403 {
-		t.Fatalf("user = %d", code)
-	}
+	_ = user
 	for name, body := range map[string]string{
 		"other commit": `{"reviewId":"` + actionReview + `","commit":"` + strings.Repeat("9", 40) + `"}`,
 		"no commit":    `{"reviewId":"` + actionReview + `"}`,

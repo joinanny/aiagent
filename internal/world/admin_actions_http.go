@@ -39,13 +39,13 @@ func (p reviewPass) approves(r *Review) bool {
 	return err == nil && decision == "approve"
 }
 
-// forwardToRoom sends a request on to room. An admin's pass of a room's
-// review page that the room accepts also makes a merge request waiting for
-// approval. This is the only way one is made: what a room's files say about a
+// forwardToRoom sends a request on to room. A pass of a room's review page, by
+// the admin or the room's own user, that the room accepts also makes a merge
+// request waiting for the admin's approval. This is the only way one is made: what a room's files say about a
 // page is never enough, as the room writes them.
 func (s *Service) forwardToRoom(c fiber.Ctx, who Identity, room string) error {
 	m := reviewDecisionPathRE.FindStringSubmatch(strings.TrimPrefix(c.Path(), apiPrefix))
-	if m == nil || c.Method() != fiber.MethodPost || who.Role != RoleAdmin || s.actions == nil {
+	if m == nil || c.Method() != fiber.MethodPost || (who.Role != RoleAdmin && who.OSUser != room) || s.actions == nil {
 		return s.forwardAudited(c, room)
 	}
 	id := strings.Clone(m[1])
@@ -97,13 +97,10 @@ func (s *Service) forwardToRoom(c fiber.Ctx, who Identity, room string) error {
 }
 
 // handleAdminActionRequest makes the request of a page that was passed before
-// (its pass made none). The press is the admin's own, so it is the same act
-// as the pass: the room's word that the page is approved gives nothing by
-// itself, and the second approval still follows.
+// (its pass made none), for the admin or the room's own user. It is the same
+// act as the pass: only the admin's approval that follows gives anything.
 func (s *Service) handleAdminActionRequest(c fiber.Ctx) error {
-	if identity(c).Role != RoleAdmin {
-		return c.Status(fiber.StatusForbidden).JSON(failEnv("AIAGENT_ADMIN_ONLY", "ต้องใช้ token ของ admin"))
-	}
+	who := identity(c)
 	var body struct {
 		ReviewID string `json:"reviewId"`
 		Commit   string `json:"commit"`
@@ -115,6 +112,9 @@ func (s *Service) handleAdminActionRequest(c fiber.Ctx) error {
 		defer s.Collector.lockSend("adminAction:" + body.ReviewID)()
 		s.forgetRoomReviews()
 		list, owner := s.roomReviews(c.Context())
+		if who.Role != RoleAdmin && (who.OSUser == "" || owner[body.ReviewID] != who.OSUser) {
+			return nil, errActionNotFound
+		}
 		var page *Review
 		for _, r := range list {
 			if r.ID == body.ReviewID {
@@ -148,8 +148,13 @@ func (s *Service) requestMerge(c fiber.Ctx, room string, page *Review, status, e
 	if err := s.Auditor.Write(rec); err != nil {
 		return fiber.Map{"reason": "เขียนบันทึก audit ไม่ได้"}
 	}
+	by := "admin"
+	if identity(c).Role != RoleAdmin {
+		by = "room"
+	}
 	a, err := s.actions.add(adminActionRequest{
-		Room: room, SessionID: page.SessionID, ReviewID: page.ID,
+		PassedBy: by,
+		Room:     room, SessionID: page.SessionID, ReviewID: page.ID,
 		Repo: page.Code.Repo, Branch: page.Code.Branch, Commit: page.Code.Commit, Base: page.Code.Base,
 	})
 	rec.Event, rec.Result = "result", "ok"

@@ -526,6 +526,20 @@ dialog { margin: auto }
 .thumb img { cursor: zoom-in }
 .chat { flex: 1; min-height: 0 }
 .chatLog { flex: 1 1 auto; min-height: 0; max-height: none }
+.chatLogWrap { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0 }
+/* back to the newest message, for a reader who scrolled up */
+.toLatest { position: absolute; right: 14px; bottom: 12px; z-index: 2; min-height: 40px; padding: 8px 16px; border-radius: 999px;
+  border: 1px solid rgba(0,220,130,.5); background: var(--sky3); color: inherit; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.4) }
+.toLatest[hidden] { display: none }
+/* Stacked under the list the page scrolled, not the chat, and it opened at its
+   oldest message. The chat has its own box here too, and takes the window
+   while typing, as on a wide screen. */
+@media (min-width: 701px) and (max-width: 900px) {
+  .chatLog { max-height: 70dvh }
+  body.typing { height: 100dvh; min-height: 0; overflow: hidden }
+  body.typing .main { flex: 1 1 0; min-height: 0 }
+  body.typing .insp { min-height: 0 }
+}
 .insp:has(.chatLog) { overflow: hidden }
 .msgImgs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px }
 .msgImgs img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; background: var(--sky) }
@@ -899,6 +913,7 @@ iframe { color-scheme: light }
 .connectCard { display: flex; flex-wrap: wrap; gap: 16px; align-items: center }
 .connectQR { width: 220px; height: 220px; image-rendering: pixelated; background: #fff; border-radius: 10px; padding: 6px }
 .connectCard p { margin: 0 0 8px }
+.passedByRoom { color: var(--warn, #ffb347); font-size: 13px }
 .uatPick { display: flex; align-items: center; gap: 8px; min-height: 40px }
 .revTaker { display: grid; gap: 6px; font-size: 13px }
 .revTaker select { width: 100%; min-height: 40px }

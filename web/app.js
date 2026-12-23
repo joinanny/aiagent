@@ -602,6 +602,8 @@ function adminActionCard (a) {
   card = h('div', { class: 'actionCard ' + a.status },
     h('b', null, a.repo.split('/').pop() + ' · ' + a.branch),
     h('small', null, tr('จากห้อง ') + a.room + ' · ' + (words[a.status] || a.status) + ' · ' + ago(a.createdAt)),
+    a.passedBy === 'room' && !isUser() ? h('p', { class: 'passedByRoom' }, tr('ห้องตรวจผ่านเอง ยังไม่มี admin ตรวจ — เปิดดูโค้ดที่แก้ก่อนอนุมัติ')) : null,
+    !isUser() && !($('reviewDlg').open) ? h('button', { type: 'button', class: 'ghost', onclick: () => openReview(a.reviewId) }, tr('เปิดหน้ารีวิวและโค้ดที่แก้')) : null,
     h('dl', { class: 'kv' }, row('project', a.project), row('target', a.target), row('commit', a.commit),
       row('MR', a.mrIid ? '!' + a.mrIid : ''), row('merge', a.mergeCommit), row('UAT', a.uat !== 'na' ? a.uat : ''), row('image', a.image), row('error', a.failCode)),
     a.reason ? h('p', null, a.reason) : null,
@@ -2667,6 +2669,7 @@ function renderInspector () {
         if (fresh) fresh.replaceWith(keepLog)
         keepLog.scrollTop = logTop
         box.scrollTop = top
+        chatPin(keepLog) // the new panel may leave the chat a smaller box
       }
       if (tab === 'chat') updateChat(!keepLog)
       return
@@ -3273,9 +3276,72 @@ function copyText (text, btn, secret) {
   } catch (e) { failed() }
 }
 
+// ----- staying on the newest message -----
+// The chat follows its newest message until the reader scrolls up, and again
+// once they are back at the foot. "At the foot" cannot be read off the
+// distance alone: the box also changes size by itself (the full window while
+// typing, a line more in the header, a picture or font that arrives late), and
+// that was taken for the reader scrolling up.
+const chatFoot = 80
+// chatFollow: whether to go on following, from the box before and now
+// ({ top, view, height }). Only a reader moves the top back while the foot is
+// out of sight; a box that grows or shrinks by itself leaves the top alone.
+function chatFollow (follow, was, now) {
+  if (now.height - now.top - now.view < chatFoot) return true
+  return now.top < was.top ? false : follow
+}
+const chatBoxOf = log => ({ top: log.scrollTop, view: log.clientHeight, height: log.scrollHeight })
+// chatPin puts a followed chat back at its foot; toFoot goes there anyway.
+function chatPin (log, toFoot) {
+  // a scroll whose event has not come yet counts too
+  log._follow = toFoot || chatFollow(log._follow, log._was, chatBoxOf(log))
+  if (log._follow) log.scrollTop = log.scrollHeight
+  log._was = chatBoxOf(log)
+  showLatestBtn()
+}
+// chatEdit changes what is in the chat. Taking messages out and putting others
+// in moves the top for a moment; only what the reader did before counts.
+function chatEdit (log, change) {
+  log._follow = chatFollow(log._follow, log._was, chatBoxOf(log))
+  change()
+  if (log._follow) log.scrollTop = log.scrollHeight
+  log._was = chatBoxOf(log)
+  showLatestBtn()
+}
+function showLatestBtn () {
+  const log = $('insp').querySelector('.chatLog')
+  const btn = $('insp').querySelector('.toLatest')
+  if (log && btn) btn.hidden = !!log._follow
+}
+function followChat (log) {
+  log._follow = true
+  log._was = chatBoxOf(log)
+  log.addEventListener('scroll', () => {
+    const now = chatBoxOf(log)
+    log._follow = chatFollow(log._follow, log._was, now)
+    log._was = now
+    showLatestBtn()
+  }, { passive: true })
+  // the box itself, and every message in it: a picture, a font or a line that
+  // arrives late grows one after it was drawn
+  const sizes = new ResizeObserver(() => chatPin(log))
+  sizes.observe(log)
+  new MutationObserver(list => {
+    for (const m of list) {
+      for (const n of m.removedNodes) if (n.nodeType === 1) sizes.unobserve(n)
+      for (const n of m.addedNodes) if (n.nodeType === 1) sizes.observe(n)
+    }
+    chatPin(log)
+  }).observe(log, { childList: true })
+}
 function chatPanel (sess) {
   const log = h('div', { class: 'chatLog', 'aria-live': 'polite', 'data-sid': sess.sessionId }, h('p', { class: 'note' }, tr('กำลังโหลดบทสนทนา…')))
-  const parts = [log]
+  followChat(log)
+  const latest = h('button', { type: 'button', class: 'toLatest', hidden: '', onclick: () => {
+    const now = $('insp').querySelector('.chatLog') // a redraw keeps the old log
+    if (now) chatPin(now, true)
+  } }, '↓ ' + tr('ล่าสุด'))
+  const parts = [h('div', { class: 'chatLogWrap' }, log, latest)]
   // A held message the agent later refused is not "waiting": it is never
   // tried again, and saying "will type when free" hid that it never went.
   // a message this page or the app sent has its own status and queue bar
@@ -3310,18 +3376,20 @@ function drawSending (follow) {
   const log = $('insp').querySelector('.chatLog')
   if (!log) return
   const old = log.querySelector('.msg.sending')
-  if (old) old.remove()
   const s = st.sending
-  if (!s || !st.sel || st.sel.id !== s.sid) return
-  const top = log.scrollTop
-  const lost = s.sent && s.delivery === 'unknown'
-  log.append(h('div', { class: 'msg user sending' + (s.sent ? ' sent' : '') + (lost ? ' lost' : '') },
+  const show = s && st.sel && st.sel.id === s.sid
+  if (!old && !show) return
+  const lost = show && s.sent && s.delivery === 'unknown'
+  const next = show && h('div', { class: 'msg user sending' + (s.sent ? ' sent' : '') + (lost ? ' lost' : '') },
     h('div', { class: 'who2' }, tr('ผู้ใช้') + ' · ' + (lost ? '⚠ ' + tr('ยังไม่ยืนยันว่าถึง agent') : s.sent ? tr('ส่ง agent แล้ว') : tr('กำลังส่ง…'))),
-    mdBody(s.text, 'body')))
+    mdBody(s.text, 'body'))
+  chatEdit(log, () => {
+    if (old) old.remove()
+    if (next) log.append(next)
+  })
   // a message just sent is shown; a reader scrolled up while it waits stays
   // where they are when the chat refreshes
-  if (old && follow === false) log.scrollTop = top
-  else log.scrollTop = log.scrollHeight
+  if (next && !(old && follow === false)) chatPin(log, true)
 }
 
 // ----- what became of each sent message (sent.go) -----
@@ -3372,29 +3440,31 @@ function sentFrom (m) {
 function drawOutgoing () {
   const log = $('insp').querySelector('.chatLog')
   if (!log || !st.sel) return
-  log.querySelectorAll('.msg.outgoing, .msg .sentRow, .msg .who2 .sentChip').forEach(el => el.remove())
-  const list = sentOf(st.sel.id)
-  const users = [...log.querySelectorAll('.msg.user')].filter(el => el._k)
-  for (const m of list.filter(x => x.status === 'started' || (x.status === 'failed' && x.cliError))) {
-    const el = [...users].reverse().find(u => sentKey(u._text) === sentKey(m.text))
-    // on the first line, beside "You · time"
-    const head = el && el.querySelector('.who2')
-    if (head) head.append(sentChip(m))
-    else if (el) el.append(h('div', { class: 'sentRow' }, sentChip(m)))
-  }
-  const sess = allSessions().find(x => x.sessionId === st.sel.id)
-  // failed and unknown both offer send again and clear
-  const retryable = m => m.status === 'failed' || m.status === 'unknown'
-  for (const m of list.filter(x => ['queued', 'sending', 'delivered', 'failed', 'unknown'].includes(x.status) && !(x.status === 'failed' && x.cliError))) {
-    log.append(h('div', { class: 'msg user outgoing ' + m.status },
-      h('div', { class: 'who2' }, sentFrom(m) + ' · ' + fmtTime(m.sentAt)),
-      h('div', { class: 'body plain' }, m.text),
-      h('div', { class: 'sentRow' }, sentChip(m),
-        m.status === 'failed' && m.error ? h('small', null, serverText(m.error)) : null,
-        m.resentAs ? h('small', null, tr('ส่งซ้ำแล้ว — เก็บรายการนี้ไว้ให้ดูว่าซ้ำหรือไม่')) : null,
-        retryable(m) && sess && !m.resentAs ? h('button', { type: 'button', class: 'ghost', onclick: () => resendSent(sess, m) }, tr('ส่งอีกครั้ง')) : null,
-        retryable(m) && m.canCancel ? h('button', { type: 'button', class: 'ghost', onclick: () => cancelSent(m, true) }, tr('ล้างรายการ')) : null)))
-  }
+  chatEdit(log, () => {
+    log.querySelectorAll('.msg.outgoing, .msg .sentRow, .msg .who2 .sentChip').forEach(el => el.remove())
+    const list = sentOf(st.sel.id)
+    const users = [...log.querySelectorAll('.msg.user')].filter(el => el._k)
+    for (const m of list.filter(x => x.status === 'started' || (x.status === 'failed' && x.cliError))) {
+      const el = [...users].reverse().find(u => sentKey(u._text) === sentKey(m.text))
+      // on the first line, beside "You · time"
+      const head = el && el.querySelector('.who2')
+      if (head) head.append(sentChip(m))
+      else if (el) el.append(h('div', { class: 'sentRow' }, sentChip(m)))
+    }
+    const sess = allSessions().find(x => x.sessionId === st.sel.id)
+    // failed and unknown both offer send again and clear
+    const retryable = m => m.status === 'failed' || m.status === 'unknown'
+    for (const m of list.filter(x => ['queued', 'sending', 'delivered', 'failed', 'unknown'].includes(x.status) && !(x.status === 'failed' && x.cliError))) {
+      log.append(h('div', { class: 'msg user outgoing ' + m.status },
+        h('div', { class: 'who2' }, sentFrom(m) + ' · ' + fmtTime(m.sentAt)),
+        h('div', { class: 'body plain' }, m.text),
+        h('div', { class: 'sentRow' }, sentChip(m),
+          m.status === 'failed' && m.error ? h('small', null, serverText(m.error)) : null,
+          m.resentAs ? h('small', null, tr('ส่งซ้ำแล้ว — เก็บรายการนี้ไว้ให้ดูว่าซ้ำหรือไม่')) : null,
+          retryable(m) && sess && !m.resentAs ? h('button', { type: 'button', class: 'ghost', onclick: () => resendSent(sess, m) }, tr('ส่งอีกครั้ง')) : null,
+          retryable(m) && m.canCancel ? h('button', { type: 'button', class: 'ghost', onclick: () => cancelSent(m, true) }, tr('ล้างรายการ')) : null)))
+    }
+  })
 }
 // queuePreview is the one line the queue card shows for a message: its first
 // 80 characters without the attachment lines the composer appends, or, when
@@ -3492,9 +3562,12 @@ function drawMessages (log, msgs) {
   const shown = [...log.children].filter(el => el._k)
   const keys = msgs.map(msgKey)
   if (!msgs.length || shown.length !== log.children.length || !shown.length) {
-    // first draw, or nothing to keep (a placeholder note)
+    // first draw, or nothing to keep (a placeholder note). A reader who had
+    // scrolled up keeps their distance from the foot, not the top of the box.
+    const fromFoot = log.scrollHeight - log.scrollTop
     log.replaceChildren(...(msgs.length ? msgs.map(msgNode) : [h('p', { class: 'note' }, tr('ยังไม่มีข้อความ'))]))
     if (sending) log.append(sending)
+    log.scrollTop = log._follow ? log.scrollHeight : Math.max(0, log.scrollHeight - fromFoot)
     return
   }
   // the window moved on: the oldest shown messages are gone from it
@@ -3541,10 +3614,9 @@ async function updateChat (force) {
     const log = $('insp').querySelector('.chatLog')
     if (!log || (!force && st.chatSig === sig)) return
     st.chatSig = sig
-    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80
-    drawMessages(log, msgs)
-    if (force || nearBottom) log.scrollTop = log.scrollHeight
-    drawSending(force || nearBottom)
+    chatEdit(log, () => drawMessages(log, msgs))
+    if (force) chatPin(log, true)
+    drawSending(log._follow)
     drawOutgoing()
     const lastAgent = [...msgs].reverse().find(m => m.role === 'assistant')
     st.suggest = suggestFrom(lastAgent ? lastAgent.text : '')
@@ -4479,6 +4551,21 @@ function shownRequests (actions, userRole) {
   const open = actions.filter(a => ['pending', 'approved', 'sent', 'doing', 'failed'].includes(a.status))
   return userRole ? open.concat(actions.filter(a => !open.includes(a)).slice(0, 3)) : open
 }
+// several pinned admin sessions: which one takes the requests is the admin's to
+// say, once; until then every approved request waits
+function takerPicker (actions) {
+  if (isUser() || !actions.some(a => a.status === 'approved' && a.waiting === 'มี session admin ที่ปักหมุดและทำงานอยู่มากกว่าหนึ่ง')) return null
+  const sel = h('select', { 'aria-label': tr('session ที่รับคำขอ') }, ...(st.snap.sessions || []).filter(x => x.live && x.role === 'admin' && x.runtimeType === 'claudeCode' && !x.room)
+    .map(x => h('option', { value: x.sessionId }, x.displayName)))
+  return h('div', { class: 'actionCard approved' },
+    h('b', null, tr('ปักหมุด session admin ไว้หลายตัว เลือกตัวที่รับคำขอ MR')),
+    h('p', { class: 'note' }, tr('เลือกครั้งเดียว คำขอที่รออยู่จะถูกส่งต่อทีละงาน')),
+    sel,
+    h('div', { class: 'actionBtns' }, h('button', { type: 'button', class: 'pri', onclick: () => onceFor('actionsession', async () => {
+      if (!sel.value || !await act('/admin-actions/session', { sessionId: sel.value }, () => tr('คำขอ MR จะส่งให้ ') + sel.selectedOptions[0].textContent)) return
+      setTimeout(reloadReviews, 21000) // the next round sends the first one
+    }) }, tr('ใช้ session นี้'))))
+}
 function reviewList (inPop) {
   const all = st.reviews || []
   const open = all.filter(r => r.status === 'open')
@@ -4495,7 +4582,7 @@ function reviewList (inPop) {
   const actions = shownRequests(st.actions || [], isUser())
   return h('div', { class: 'revList' },
     actions.length ? h('h3', null, tr('คำขอให้ admin ทำต่อ')) : null,
-    actions.map(a => adminActionCard(a)),
+    takerPicker(actions), actions.map(a => adminActionCard(a)),
     h('h3', null, tr('งานรอตรวจ (') + open.length + ')' + (inPop ? '' : tr(' · ห้องทดสอบ'))),
     open.length ? open.map(row) : h('p', { class: 'note' }, tr('ยังไม่มีหน้าตรวจงาน — ให้ agent สร้างหน้า HTML สรุปงานแล้วรัน: aiagent review --title "…" page.html')),
     recent.length ? h('h3', null, tr('ตรวจแล้วล่าสุด')) : null, recent.map(row))
@@ -4923,10 +5010,10 @@ async function openReview (id) {
   let handOver = null
   // a page passed before without a request (or one refused then): ask for it now.
   // A recorded request replaces the hand-over: two ways would push twice.
-  const askMerge = !isUser() && r.owner && r.status === 'approved' && r.code && !action
+  const askMerge = (r.owner || isUser()) && r.status === 'approved' && r.code && !action
     ? h('div', { class: 'handOver' },
         h('b', null, tr('ขอ MR ของงานที่ผ่านแล้ว')),
-        h('p', { class: 'note' }, tr('สร้างรายการรออนุมัติ MR ของ commit นี้ แล้วกดอนุมัติในรายการอีกครั้ง ระบบจึงส่งให้ session admin')),
+        h('p', { class: 'note' }, isUser() ? tr('ส่งคำขอ MR ของ commit นี้ให้ admin อนุมัติ') : tr('สร้างรายการรออนุมัติ MR ของ commit นี้ แล้วกดอนุมัติในรายการอีกครั้ง ระบบจึงส่งให้ session admin')),
         h('button', { type: 'button', class: 'pri', onclick: () => onceFor('askmerge:' + r.id, async () => {
           if (!await act('/admin-actions', { reviewId: r.id, commit: shownCommit }, () => tr('สร้างรายการรออนุมัติ MR แล้ว'))) {
             if (handOver) handOver.hidden = false
@@ -4968,20 +5055,20 @@ async function openReview (id) {
     action ? adminActionCard(action) : null,
     reviewRounds(r),
     status,
-    // a room's user may read a review but not answer it: only the admin passes or sends one back
-    isUser() ? h('p', { class: 'note' }, tr('ดูได้อย่างเดียว — admin เป็นผู้ตรวจและกดผ่าน ถ้ามีคำถามหรือต้องการแก้ให้บอก agent ในห้องของตัวเอง')) : note,
-    isUser() ? null : picRow,
-    isUser() ? null : itemsBox,
-    isUser() ? null : legacyBox,
+    isUser() && open ? h('p', { class: 'note' }, tr('ตรวจงานของห้องตัวเองได้เลย กดผ่านแล้วระบบส่งคำขอ MR ให้ admin อนุมัติ merge เอง')) : null,
+    note,
+    picRow,
+    itemsBox,
+    legacyBox,
     sendState,
     askMerge,
     handOver,
-    canSend || isUser() ? null : h('p', { class: 'note' }, cantSendWhy),
+    canSend ? null : h('p', { class: 'note' }, cantSendWhy),
     takers.length ? h('label', { class: 'revTaker' }, tr('หรือส่งให้ session ที่รันอยู่แทน'),
       h('select', { onchange: e => { sendTo = e.currentTarget.value; legacyBox.querySelectorAll('button.pri, button.warn').forEach(b => { b.disabled = !maySend() }); paint() } },
         h('option', { value: '' }, tr('เลือก session')),
         ...takers.map(x => h('option', { value: x.sessionId }, x.displayName + (x.role === 'admin' ? ' · admin' : ''))))) : null,
-    unconfirmed && !isUser() ? h('div', { class: 'revBtns' }, h('button', { type: 'button', class: 'warn', onclick: e => { const btn = e.currentTarget; onceFor('review:' + r.id, async () => {
+    unconfirmed ? h('div', { class: 'revBtns' }, h('button', { type: 'button', class: 'warn', onclick: e => { const btn = e.currentTarget; onceFor('review:' + r.id, async () => {
       btn.disabled = true
       try {
         const res = await sendAgain(tr('ผลตรวจนี้พิมพ์ให้ agent ไปแล้วแต่ยังไม่ยืนยันว่าถึง ถ้าเปิดดูแล้วไม่ถึงให้กด "ส่งซ้ำ"'))
@@ -4991,7 +5078,7 @@ async function openReview (id) {
         toast(failText(err), true)
       } finally { btn.disabled = false }
     }) } }, tr('ส่งซ้ำ'))) : null,
-    canSend && !isUser() && !(sess && sess.live) ? h('p', { class: 'note' }, tr('session นี้ไม่ได้รันอยู่ — กดส่งแล้ว aiagent จะเปิด session ต่อ (claude --resume) ในโฟลเดอร์ของมันแล้วพิมพ์ข้อความให้')) : null,
+    canSend && !(sess && sess.live) ? h('p', { class: 'note' }, tr('session นี้ไม่ได้รันอยู่ — กดส่งแล้ว aiagent จะเปิด session ต่อ (claude --resume) ในโฟลเดอร์ของมันแล้วพิมพ์ข้อความให้')) : null,
     out].filter(Boolean))
   paint()
   try {
