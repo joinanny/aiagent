@@ -6,7 +6,7 @@ import {
   BUDGET_BYTES,
   BUDGET_FRAMES,
   DEVICE_HEADER,
-  DEVICE_MARKER,
+  markerFor,
   CLOSE_OVER_BUDGET,
   MAX_CONTROL,
   MAX_DEVICES,
@@ -224,7 +224,7 @@ export class RelayRoom extends DurableObject<Record<string, unknown>> {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response('websocket upgrade required', { status: 426 });
     }
-    return route.kind === 'server' ? this.acceptServer(request) : this.acceptDevice(device as string);
+    return route.kind === 'server' ? this.acceptServer(request) : this.acceptDevice(device as string, markerFor(route.version));
   }
 
   /** Generation of the current server socket (0 = never connected). Kept in storage so it survives hibernation. */
@@ -282,7 +282,7 @@ export class RelayRoom extends DurableObject<Record<string, unknown>> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  private async acceptDevice(device: string): Promise<Response> {
+  private async acceptDevice(device: string, marker: string): Promise<Response> {
     const allow = (await this.ctx.storage.get<string[]>('allow')) ?? [];
     const pairUntil = (await this.ctx.storage.get<number>('pairUntil')) ?? 0;
     if (!ctIncludes(allow, device) && !(Date.now() < pairUntil * 1000)) {
@@ -320,7 +320,7 @@ export class RelayRoom extends DurableObject<Record<string, unknown>> {
     if (server) safeSend(server, JSON.stringify({ op: 'open', conn: connId, device, gen }));
     else safeSend(ws, NOSERVER);
     // Selects the marker only: the offer's device entry (the hash) is never echoed.
-    return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': DEVICE_MARKER } });
+    return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': marker } });
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {

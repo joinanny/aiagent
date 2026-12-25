@@ -44,6 +44,9 @@ export default {
     const inner = new Request(request);
     inner.headers.delete(DEVICE_HEADER);
     if (route.kind === 'device') inner.headers.set(DEVICE_HEADER, route.device);
-    return env.RELAY.get(env.RELAY.idFromName(route.serverId)).fetch(inner);
+    // v1 and v2 never share a room: the v2 (native TLS) room is a separate Durable Object, so a rollout can run both
+    // for the same serverId without one route's allow list, pair window or key ever touching the other's.
+    const name = route.v2 ? `v2:${route.serverId}` : route.serverId;
+    return env.RELAY.get(env.RELAY.idFromName(name)).fetch(inner);
   },
 } satisfies ExportedHandler<Env>;

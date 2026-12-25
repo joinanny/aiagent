@@ -133,6 +133,34 @@ func DialDevice(ctx context.Context, base, serverID, deviceHash string) (Conn, e
 	return wsConn{c}, nil
 }
 
+// DeviceMarkerV2 is the subprotocol of the Worker's /v2/ route (native TLS, docs/V6_RELAY_TLS_V2.md).
+const DeviceMarkerV2 = "aiagent.relay.v2"
+
+// DialDeviceV2 is DialDevice for the /v2/ route. deviceHash is the lowercase hex SHA-256 of the device
+// certificate's SPKI. Used by Go devices and tests; the phones do the same with their platform WebSocket.
+func DialDeviceV2(ctx context.Context, base, serverID, deviceHash string) (Conn, error) {
+	if err := ValidateServerID(serverID); err != nil {
+		return nil, err
+	}
+	if !hex64Re.MatchString(deviceHash) {
+		return nil, errors.New("relay: device hash is not 64 lowercase hex characters")
+	}
+	hc := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	c, _, err := websocket.Dial(ctx, strings.TrimRight(base, "/")+"/v2/device/"+serverID, &websocket.DialOptions{
+		HTTPClient:   hc,
+		Subprotocols: []string{DeviceMarkerV2, "aiagent.device." + deviceHash},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if c.Subprotocol() != DeviceMarkerV2 {
+		c.CloseNow()
+		return nil, errors.New("relay: unexpected subprotocol selected")
+	}
+	c.SetReadLimit(MaxFrame + 4)
+	return wsConn{c}, nil
+}
+
 // dialWebSocket is the real DialFunc. The read limit makes the library itself
 // close a connection that sends more than a 64 KiB payload plus its id.
 func dialWebSocket(ctx context.Context, url string, h http.Header) (Conn, error) {

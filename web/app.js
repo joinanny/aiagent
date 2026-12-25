@@ -6447,7 +6447,10 @@ function clearRelayOwner () {
 }
 function relayOwnerBox (p, ends) {
   // fails closed: nothing until /me says this page is an admin's (a null st.me is not an admin)
-  if (!p.relayLink || !st.me || st.me.role !== 'admin' || !relayTestOn()) return null
+  if (!p.relayLink || !st.me || st.me.role !== 'admin') return null
+  // a v2 link (the phone's app, OS TLS) is not the browser's relay client: it shows without the Relay (test) switch
+  const v2 = relayLinkIsV2(p.relayLink)
+  if (!v2 && !relayTestOn()) return null
   const msg = h('p', { class: 'note relayOwnerMsg', id: 'relayOwnerMsg', role: 'status', 'aria-live': 'polite' })
   const link = h('input', { type: 'text', class: 'relayOwnerLink', id: 'relayOwnerLink', readonly: '', value: p.relayLink, 'aria-label': tr('ลิงก์จับคู่รีเลย์ (ทดสอบเท่านั้น)') })
   const copy = h('button', { type: 'button', class: 'ghost copy', onclick: e => { copyText(p.relayLink, e.currentTarget, true) } }, tr('คัดลอก'))
@@ -6475,12 +6478,48 @@ function relayOwnerBox (p, ends) {
   } },
   h('label', { for: 'relayOwnerSas' }, tr('อุปกรณ์อีกเครื่องแสดงเลข 6 หลัก พิมพ์ที่นี่')),
   h('div', { class: 'relayOwnerRow' }, sas, ok))
+  if (v2) {
+    return h('div', { class: 'relayOwner', id: 'relayOwner' },
+      h('b', null, tr('จับคู่โทรศัพท์ (รีเลย์)')),
+      h('p', { class: 'note' }, tr('สแกน QR นี้ด้วยแอป AI Agent World (เมนูสแกน QR) โทรศัพท์จะแสดงเลข 6 หลัก พิมพ์ที่ช่องด้านล่าง')),
+      relayPhoneSwitch(),
+      h('img', { src: p.relayQr, alt: tr('QR ลิงก์จับคู่รีเลย์'), class: 'relayOwnerQR' }),
+      h('div', { class: 'relayOwnerRow' }, link, copy),
+      form, msg)
+  }
   return h('div', { class: 'relayOwner', id: 'relayOwner' },
     h('b', null, tr('ลิงก์จับคู่รีเลย์ (ทดสอบเท่านั้น)')),
     h('p', { class: 'note' }, tr('เปิดลิงก์นี้ในเบราว์เซอร์อีกเครื่องที่ล็อกอินแล้ว และเปิดสวิตช์ Relay (test) ใช้ได้ครั้งเดียว หมดอายุพร้อมรหัสด้านบน ใช้กับข้อมูลทดสอบเท่านั้น')),
     h('div', { class: 'relayOwnerRow' }, link, copy),
     h('img', { src: p.relayQr, alt: tr('QR ลิงก์จับคู่รีเลย์'), class: 'relayOwnerQR' }),
     form, msg)
+}
+// Whether a relay link is the v2 one (v=2 first in the fragment): the phone's app handles it, not the browser.
+function relayLinkIsV2 (link) {
+  const i = String(link || '').indexOf('#')
+  return i >= 0 && link.slice(i + 1).startsWith('v=2&')
+}
+// The host's own relay switch (Policy.UseRelay, off by default), read from /relay/status. Off: say so and offer
+// to turn it on (one POST to /relay/enable, admin only), because the phone cannot reach a host that is not
+// dialling the relay.
+function relayPhoneSwitch () {
+  const box = h('div', { class: 'relayPhoneSwitch', id: 'relayPhoneSwitch', role: 'status', 'aria-live': 'polite' })
+  const draw = on => {
+    if (on) { box.replaceChildren(h('p', { class: 'note' }, tr('รีเลย์ของเครื่องนี้เปิดอยู่'))); return }
+    const turn = h('button', { type: 'button', class: 'primary', id: 'relayPhoneEnable', onclick: async () => {
+      turn.disabled = true
+      try {
+        await api('/relay/enable', { method: 'POST', body: { enabled: true } })
+        draw(true)
+      } catch (e) {
+        turn.disabled = false
+        box.append(h('p', { class: 'note bad' }, tr('เปิดรีเลย์ไม่ได้: ') + e.message))
+      }
+    } }, tr('เปิดรีเลย์'))
+    box.replaceChildren(h('p', { class: 'note bad' }, tr('รีเลย์ของเครื่องนี้ปิดอยู่ โทรศัพท์จะต่อเข้ามาไม่ได้')), turn)
+  }
+  api('/relay/status').then(r => draw(!!r.enabled)).catch(() => {})
+  return box
 }
 // A pairing link opened in this browser starts the panel when the switch is on, with the link ONLY as something
 // to confirm (the panel shows the server id and relay host and waits for a click). Off: the link is dropped.

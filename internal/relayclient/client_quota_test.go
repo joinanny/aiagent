@@ -217,3 +217,31 @@ func TestEntitlementFileIsReadAndChecked(t *testing.T) {
 		}
 	}
 }
+
+// A host that runs v1 and v2 has two relay ids and a token names one of them: v2 reads its own file and never the
+// v1 one (docs/V6_RELAY_TLS_V2.md section 13, item 6).
+func TestTLSPresentsItsOwnEntitlementFile(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() { cancel(); time.Sleep(300 * time.Millisecond) }) // the client goroutine leaves the state dir
+	rt, err := StartTLS(ctx, Options{URL: "ws://127.0.0.1:1", StateDir: dir}, func(context.Context, Request) (Response, error) { return Response{}, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1, v2 := "v1.eyJhIjoxfQ.djE", "v1.eyJhIjoyfQ.djI"
+	if got := rt.Client.EntitlementFn(); got != "" {
+		t.Fatalf("no file yet, got %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, EntitlementFileName), []byte(v1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := rt.Client.EntitlementFn(); got != "" {
+		t.Fatalf("the v1 token must not be presented for the v2 id, got %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, EntitlementFileNameV2), []byte(v2), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := rt.Client.EntitlementFn(); got != v2 {
+		t.Fatalf("got %q want the v2 token", got)
+	}
+}
