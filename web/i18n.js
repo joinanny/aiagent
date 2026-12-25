@@ -1870,6 +1870,12 @@ var EN = {
   'ต้องเป็นเลข 6 หลัก': 'It must be 6 digits.',
   'จับคู่สำเร็จ อุปกรณ์อีกเครื่องได้รับสิทธิ์แล้ว': 'Paired. The other device now has access.',
   'ไม่รับเลขนี้: เลขผิด รหัสหมดอายุ หรือไม่มีเครื่องรออยู่ ลองได้ครั้งเดียวต่อรหัส ถ้าเลขผิดให้กดรหัสใหม่': 'These digits were not accepted: wrong digits, an expired code, or no device is waiting. You get one try per code; after a wrong try, press New code.',
+  'จับคู่โทรศัพท์ (รีเลย์)': 'Pair phone (relay)',
+  'สแกน QR นี้ด้วยแอป AI Agent World (เมนูสแกน QR) โทรศัพท์จะแสดงเลข 6 หลัก พิมพ์ที่ช่องด้านล่าง': 'Scan this QR with the AI Agent World app (the Scan a QR menu). The phone shows 6 digits: type them in the box below.',
+  'รีเลย์ของเครื่องนี้ปิดอยู่ โทรศัพท์จะต่อเข้ามาไม่ได้': 'The relay is off on this machine, so the phone cannot connect.',
+  'เปิดรีเลย์': 'Turn on the relay',
+  'รีเลย์ของเครื่องนี้เปิดอยู่': 'The relay is on for this machine.',
+  'เปิดรีเลย์ไม่ได้: ': 'Could not turn on the relay: ',
   'ส่งเลขไม่ได้: ': 'Could not send the digits: ',
   'อุปกรณ์อีกเครื่องแสดงเลข 6 หลัก พิมพ์ที่นี่': 'The other device shows 6 digits: type them here',
   // Relay (test), slice W2 (machine translation)

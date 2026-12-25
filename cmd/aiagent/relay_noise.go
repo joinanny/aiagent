@@ -79,6 +79,11 @@ func relayTestOrigin(rt *relayclient.NoiseRuntime, relayURL string) string {
 	if rt == nil {
 		return ""
 	}
+	return relayOriginOf(relayURL)
+}
+
+// relayOriginOf is the checked origin of a relay URL (see relayTestOrigin); "" when it is not acceptable.
+func relayOriginOf(relayURL string) string {
 	u, err := url.Parse(relayURL)
 	if err != nil || u.Host == "" || u.User != nil {
 		return ""

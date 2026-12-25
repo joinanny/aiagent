@@ -215,6 +215,7 @@ func serve(args []string) {
 	relayURL := fs.String("relay-url", "", "relay v0 prototype: wss:// URL of the relay (off when empty; test payloads only, not end-to-end encrypted; docs/RELAY_V0.md)")
 	relayID := fs.String("relay-server-id", "", "relay v0: this server's id, 26 characters of [a-z2-7]")
 	relayEcho := fs.Bool("relay-echo", false, "relay v0: echo every relayed payload back (test only)")
+	relayTLS := fs.Bool("relay-tls", false, "relay v2: serve GET /me, /snapshot, /events over native TLS 1.3 through --relay-url (route /v2/); OFF by default (also AIAGENT_RELAY_TLS=1); runs next to --relay-noise; docs/V6_RELAY_TLS_V2.md")
 	relayNoise := fs.Bool("relay-noise", false, "relay v1 (slice A5): serve GET /me, /snapshot, /events over Noise through --relay-url; OFF by default (also AIAGENT_RELAY_NOISE=1); test payloads only until the owner signs gate G1; docs/V6_RELAY_A5_NOTES.md")
 	_ = fs.Parse(args)
 
@@ -387,9 +388,16 @@ func serve(args []string) {
 	// child sessions that finished are taken off the lists by themselves
 	svc.StartAutoClose(context.Background())
 	// Relay v0: its own goroutine, so a relay that is down never touches serving.
-	rt, err := startRelay(context.Background(), app, store, relayNoiseOn(*relayNoise, os.Getenv("AIAGENT_RELAY_NOISE")), relayclient.Options{URL: *relayURL, ServerID: *relayID, Echo: *relayEcho, StateDir: dir, Gate: svc.RelayEnabled})
-	if err != nil {
-		log.Fatalf("relay: %v", err)
+	noiseOn := relayNoiseOn(*relayNoise, os.Getenv("AIAGENT_RELAY_NOISE"))
+	tlsOn := relayTLSOn(*relayTLS, os.Getenv("AIAGENT_RELAY_TLS"))
+	var rt *relayclient.NoiseRuntime
+	// --relay-tls alone must not start the v0 echo client: it needs --relay-id and has no business next to v2
+	if noiseOn || !tlsOn {
+		var err error
+		rt, err = startRelay(context.Background(), app, store, noiseOn, relayclient.Options{URL: *relayURL, ServerID: *relayID, Echo: *relayEcho, StateDir: dir, Gate: svc.RelayEnabled})
+		if err != nil {
+			log.Fatalf("relay: %v", err)
+		}
 	}
 	wirePairing(rt, svc)
 	svc.RelayTestOrigin = relayTestOrigin(rt, *relayURL)
@@ -398,6 +406,12 @@ func serve(args []string) {
 		svc.RelayServerID = rt.ServerID()
 		svc.RelayBindSigner = rt.BindSigner()
 	}
+	// Relay v2 (native TLS): off unless asked; runs next to v1 so existing phones keep working.
+	tlsRT, err := startRelayTLS(context.Background(), app, store, rt != nil, tlsOn, relayclient.Options{URL: *relayURL, StateDir: dir, Gate: svc.RelayEnabled})
+	if err != nil {
+		log.Fatalf("relay v2: %v", err)
+	}
+	wireTLS(tlsRT, rt, svc, *relayURL)
 
 	scheme := "http"
 	if tls {

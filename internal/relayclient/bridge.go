@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/joinanny/aiagent/internal/relaycrypto"
 	"github.com/joinanny/aiagent/internal/relaymux"
 )
 
@@ -47,7 +46,7 @@ type Result struct {
 type Bridge struct {
 	App    AppFunc
 	Stream AppFunc
-	Store  *relaycrypto.DeviceStore
+	Store  TokenBinder
 	Logger interface{ Printf(string, ...any) }
 
 	// Slice G2. Now and BodyTimeout are for tests; zero means the clock and the per-route timeouts.

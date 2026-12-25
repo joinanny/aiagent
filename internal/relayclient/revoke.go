@@ -8,6 +8,12 @@ import (
 	"github.com/joinanny/aiagent/internal/relaycrypto"
 )
 
+// TokenBinder is the device list as the bridge uses it: whether a token belongs to a device. The Noise device
+// list (*relaycrypto.DeviceStore) and the TLS one (*relaytls.DeviceStore) both implement it.
+type TokenBinder interface {
+	CheckBinding(deviceHash, token string) error
+}
+
 // RelayRevocations is the persisted list of revoked devices the relay has not yet confirmed removing.
 // *relaycrypto.DeviceStore implements it, so the list survives a restart.
 type RelayRevocations interface {
@@ -245,8 +251,8 @@ type BindingError struct {
 // token, another device's token, no token and a revoked or unknown device are all refused with the same
 // 403 AIAGENT_RELAY_DEVICE_MISMATCH. It can only deny; the normal token checks still run after it. A5 calls
 // it before the request reaches the HTTP handlers; nothing calls it yet.
-func CheckTokenBinding(st *relaycrypto.DeviceStore, deviceHash, token string) *BindingError {
-	if st == nil || st.CheckBinding(deviceHash, token) != nil {
+func CheckTokenBinding(st TokenBinder, deviceHash, token string) *BindingError {
+	if ds, ok := st.(*relaycrypto.DeviceStore); (ok && ds == nil) || st == nil || st.CheckBinding(deviceHash, token) != nil {
 		return &BindingError{Status: 403, Code: CodeDeviceMismatch}
 	}
 	return nil

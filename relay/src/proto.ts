@@ -14,7 +14,10 @@ const HASH_RE = /^[0-9a-f]{64}$/;
 export const isHash = (s: unknown): s is string => typeof s === 'string' && HASH_RE.test(s);
 const isUint32 = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
 
-export type Route = { kind: 'server'; serverId: string } | { kind: 'device'; serverId: string; device: string };
+/** `v2` is set only on the native TLS route /v2/ (v1 routes keep their old shape). The Worker treats both as opaque bytes. */
+export type Route =
+  | { kind: 'server'; serverId: string; v2?: true }
+  | { kind: 'device'; serverId: string; device: string; v2?: true };
 
 /**
  * deviceHash transport (ADR 0003). A device offers two WebSocket subprotocols: the fixed marker and
@@ -25,19 +28,22 @@ export type Route = { kind: 'server'; serverId: string } | { kind: 'device'; ser
 /** Internal Worker to Durable Object header carrying the device the Worker admitted. Not a client input. */
 export const DEVICE_HEADER = 'X-Relay-Device';
 export const DEVICE_MARKER = 'aiagent.relay.v1';
+/** The v2 (native TLS) route's marker. A v1 marker on a v2 route, or the reverse, is refused. */
+export const DEVICE_MARKER_V2 = 'aiagent.relay.v2';
+export const markerFor = (version: 1 | 2): string => (version === 2 ? DEVICE_MARKER_V2 : DEVICE_MARKER);
 const DEVICE_PREFIX = 'aiagent.device.';
 
-export function parseDeviceOffer(protocols: string | null | undefined): string | null {
+export function parseDeviceOffer(protocols: string | null | undefined, marker: string = DEVICE_MARKER): string | null {
   if (typeof protocols !== 'string' || protocols.length > 512) return null;
-  let marker = 0;
+  let markers = 0;
   let device: string | null = null;
   for (const raw of protocols.split(',')) {
     const p = raw.trim();
-    if (p === DEVICE_MARKER) marker++;
+    if (p === marker) markers++;
     else if (p.startsWith(DEVICE_PREFIX) && device === null && isHash(p.slice(DEVICE_PREFIX.length))) device = p.slice(DEVICE_PREFIX.length);
     else return null;
   }
-  return marker === 1 ? device : null;
+  return markers === 1 ? device : null;
 }
 
 export interface RouteOptions {
@@ -48,17 +54,17 @@ export interface RouteOptions {
 }
 
 /** The path part of a route: which kind and which serverId. The device is decided separately. */
-export function routePath(method: string, url: URL): { kind: 'server' | 'device'; serverId: string } | null {
+export function routePath(method: string, url: URL): { kind: 'server' | 'device'; serverId: string; version: 1 | 2 } | null {
   if (method !== 'GET') return null;
-  const m = /^\/v0\/(server|device)\/([^/]+)$/.exec(url.pathname);
-  if (!m || !SERVER_ID_RE.test(m[2])) return null;
-  return { kind: m[1] as 'server' | 'device', serverId: m[2] };
+  const m = /^\/(v0|v2)\/(server|device)\/([^/]+)$/.exec(url.pathname);
+  if (!m || !SERVER_ID_RE.test(m[3])) return null;
+  return { kind: m[2] as 'server' | 'device', serverId: m[3], version: m[1] === 'v2' ? 2 : 1 };
 }
 
 export function routeRequest(method: string, url: URL, opts: RouteOptions = {}): Route | null {
   const r = routePath(method, url);
   if (!r) return null;
-  if (r.kind === 'server') return { kind: 'server', serverId: r.serverId };
+  if (r.kind === 'server') return r.version === 2 ? { kind: 'server', serverId: r.serverId, v2: true } : { kind: 'server', serverId: r.serverId };
   // Any spelling of the query key is a hash in the URL (it would end up in logs): refused with or without a
   // valid offer. The legacy path (echo/preview tests only) takes the exact lowercase `device`, never a case variant.
   let exact = 0;
@@ -68,12 +74,13 @@ export function routeRequest(method: string, url: URL, opts: RouteOptions = {}):
     exact++;
   }
   if (exact > 0) {
-    if (!opts.legacyQuery || exact !== 1) return null;
+    if (!opts.legacyQuery || exact !== 1 || r.version === 2) return null; // v2 never takes the hash in the URL
     const q = url.searchParams.get('device');
     return isHash(q) ? { kind: 'device', serverId: r.serverId, device: q } : null;
   }
-  const device = parseDeviceOffer(opts.protocols);
-  return device ? { kind: 'device', serverId: r.serverId, device } : null;
+  const device = parseDeviceOffer(opts.protocols, markerFor(r.version));
+  if (!device) return null;
+  return r.version === 2 ? { kind: 'device', serverId: r.serverId, device, v2: true } : { kind: 'device', serverId: r.serverId, device };
 }
 
 /** Equal-length lowercase hex strings, compared without stopping at the first difference. */

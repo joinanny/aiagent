@@ -141,8 +141,10 @@ type Client struct {
 	URL      string // wss://host (or ws://127.0.0.1 for tests); the path is added
 	ServerID string
 	KeyPath  string
-	Handler  Handler  // nil: keep the connection, serve nothing
-	Allow    []string // device hashes sent as the allow list on connect
+	Handler  Handler // nil: keep the connection, serve nothing
+	// V2 dials the Worker's /v2/ route (relay v2, native TLS) instead of /v0/.
+	V2    bool
+	Allow []string // device hashes sent as the allow list on connect
 	// AllowFn, when set, supplies the allow list at every send instead of Allow (A4: the persisted list).
 	AllowFn func() []string
 	// Revocations lists revoked devices the relay has not confirmed removing; they are sent as deny on
@@ -322,7 +324,11 @@ func (c *Client) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	u := strings.TrimRight(c.URL, "/") + "/v0/server/" + c.ServerID
+	route := "/v0/server/"
+	if c.V2 {
+		route = "/v2/server/" // native TLS (docs/V6_RELAY_TLS_V2.md): the Worker's separate room, same opaque forwarding
+	}
+	u := strings.TrimRight(c.URL, "/") + route + c.ServerID
 
 	attempt := 0
 	for {

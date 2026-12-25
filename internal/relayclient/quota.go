@@ -20,6 +20,13 @@ import (
 // from the push Worker (not built yet); the host only reads it, and never logs it.
 const EntitlementFileName = "relay-entitlement.token"
 
+// EntitlementFileNameV2 is the same for the v2 (native TLS) relay. A host that runs v1 and v2 has two relay server
+// ids, and a token names exactly one of them (the Worker compares the token's sid with the room's id), so each
+// runtime reads its own file. v2 never falls back to the v1 file: a token for the wrong id would only be refused
+// as "entitlement wrong server". The v2 id is derived from the host CA (relaytls.ServerIDFromPin); whatever issues
+// the token must issue it for that id.
+const EntitlementFileNameV2 = "relay-tls-entitlement.token"
+
 // gatePoll is how often the gate is looked at: while it is off (before dialing) and while connected (to end the
 // session when it is switched off).
 const gatePoll = 2 * time.Second
