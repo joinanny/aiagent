@@ -313,3 +313,21 @@ func TestRevertModelAfterHandInMarksTheSession(t *testing.T) {
 		t.Fatalf("typed %d times, want once", n)
 	}
 }
+
+// Claude Code moves on: once its newest Sonnet is 5.6, the default
+// "claude-sonnet-5-5" is no longer a model it offers. The return then failed
+// and was tried again every two minutes for days; it goes to the family's
+// newest instead.
+func TestADefaultTheCLINoLongerListsGoesToTheFamilysNewest(t *testing.T) {
+	e := newEnv(t)
+	e = revertEnv(t, "claude-opus-5-6", e.now.Add(-time.Minute))
+	cli := filepath.Join(t.TempDir(), "claude")
+	writeFile(t, cli, "claude-opus-5-6\x00claude-sonnet-5-6\x00claude-haiku-5-5\x00")
+	e.col.ClaudePath = cli
+	tickReverts(e)
+	handIn(t, e, revertSession)
+	tickReverts(e)
+	if got := typedModel(e); len(got) != 1 || got[0] != "/model claude-sonnet-5-6" {
+		t.Fatalf("typed %v, want one /model claude-sonnet-5-6", got)
+	}
+}

@@ -255,6 +255,24 @@ func (s *Service) savePolicy(p Policy) error {
 	return os.Rename(tmp, s.policyPath())
 }
 
+// offeredClaudeModel is id when the installed Claude Code offers it, else the
+// newest version it offers of the same family. A stored or built-in default
+// outlives the version it names: each Claude Code release lists only the
+// newest of a family.
+func (c *Collector) offeredClaudeModel(id string) string {
+	if c.ValidateModel("claude", id) == nil {
+		return id
+	}
+	if family := claudeFamily(id); family != "" {
+		for _, m := range c.ClaudeModelMenu() {
+			if claudeFamily(m[0]) == family {
+				return m[0]
+			}
+		}
+	}
+	return id
+}
+
 // ValidateModel checks id against ^[a-z0-9][a-z0-9._-]{0,63}$ and against the
 // provider's available model list when that list is non-empty.
 func (c *Collector) ValidateModel(provider, id string) error {
