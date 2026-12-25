@@ -339,6 +339,9 @@ func (s *Service) applyModelReverts(ctx context.Context) {
 			continue
 		}
 		to, how := revertPlan(ss, model, pol, c.IsUserRoom)
+		if to != "" && how == revertNow {
+			to = c.offeredClaudeModel(to)
+		}
 		// a session that can only be told is told once per model
 		again := told && how == revertNextStart && old.Applied == how && old.From == model && old.To == to
 		if to != "" && !again {

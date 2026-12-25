@@ -3,6 +3,10 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.36.1 (2026-12-25)
+
+- fix(models): the return to the default model after a hand-in failed, and was tried again every two minutes, once Claude Code no longer listed that version (Sonnet 5.5 after 5.6 came out). It now goes to the newest version of the same family.
+
 ## v1.36.0 (2026-12-23)
 
 - change(reviews): the Review tab lists only what still waits: pages to check and requests for the admin that have not ended. Finished work leaves the list; "All" in the new choice above it shows everything again, for the admin and a room's user.
