@@ -3,6 +3,10 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.37.0 (2026-12-25)
+
+- feat(relay): relay v2 for the phone app, over the operating system's own TLS 1.3, end to end through a relay that sees only ciphertext. Off by default: nothing starts without `--relay-tls` (or `AIAGENT_RELAY_TLS=1`) and `--relay-url`. Still a test path: AI-assisted review, not an independent audit (`docs/V6_RELAY_TLS_V2.md`).
+
 ## v1.36.1 (2026-12-25)
 
 - fix(models): the return to the default model after a hand-in failed, and was tried again every two minutes, once Claude Code no longer listed that version (Sonnet 5.5 after 5.6 came out). It now goes to the newest version of the same family.
