@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
 
 	"github.com/joinanny/aiagent/internal/apijob"
 	"github.com/joinanny/aiagent/internal/audit"
@@ -16,8 +17,9 @@ import (
 )
 
 const researchUsage = `usage: aiagent research --dir DIR --prompt-file FILE [--model opus|sonnet|haiku] [--budget USD] [--no-web] [--provider anthropic|openai|google|deepseek] [--key-id ID] [--state-dir DIR]
-A one-shot, read-only research or review job run as "claude -p" in DIR, which must be inside a
-workspace of this service. It uses the active API key of the provider (default anthropic; or the one
+A one-shot, read-only research or review job run as "claude -p" in DIR. The job may read the
+workspace of this service that holds DIR; outside a workspace, the git repository DIR is in, or DIR
+itself. A folder that is too wide or holds credentials (/, the home folder, .ssh ...) is refused. It uses the active API key of the provider (default anthropic; or the one
 named by --key-id), or the login subscription when none is set. Only anthropic has a runner;
 the other providers' keys are stored and the command says so and stops. It waits, then prints the job id, the result path and the cost.
 Only sessions served by the admin service can run it; a room's session is refused.`
@@ -78,7 +80,10 @@ func runResearch(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	if root == "" {
-		return errors.New("--dir is not inside a workspace of this service")
+		// no workspace holds it: the folder's own repository, or the folder
+		if root, err = openRoot(abs, sd); err != nil {
+			return err
+		}
 	}
 	home, _ := os.UserHomeDir()
 	actor := "cli"
@@ -114,6 +119,61 @@ func runResearch(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("job %s: %s", res.Status, res.Err)
 	}
 	return nil
+}
+
+// openRoot is what a job may read when DIR is in no workspace: the git
+// repository that holds it, else the folder itself. The whole root is readable
+// by the job, so one that holds everything or holds secrets is refused: /, the
+// home folder and what is above it, the service's state, a credential folder.
+func openRoot(dir, stateDir string) (string, error) {
+	refused := errors.New("--dir is too wide or holds credentials: name a project folder (or add a workspace for it)")
+	real := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return filepath.Clean(p)
+	}
+	root := real(dir)
+	if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
+		return "", errors.New("--dir is not a folder")
+	}
+	for d := root; ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+			root = d
+			break
+		}
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	within := func(p, base string) bool {
+		rel, err := filepath.Rel(base, p)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	if filepath.Dir(root) == root {
+		return "", refused
+	}
+	for _, part := range strings.Split(root, string(filepath.Separator)) {
+		switch part {
+		case ".ssh", ".aws", ".gnupg", "joinanny-keys":
+			return "", refused
+		}
+	}
+	if st := real(stateDir); within(st, root) || within(root, st) {
+		return "", refused
+	}
+	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		h = real(h)
+		if within(h, root) {
+			return "", refused
+		}
+		for _, d := range []string{".claude", filepath.Join(".config", "gcloud"), filepath.Join(".config", "aiagent")} {
+			if within(root, filepath.Join(h, d)) {
+				return "", refused
+			}
+		}
+	}
+	return root, nil
 }
 
 func cancelled() context.Context {

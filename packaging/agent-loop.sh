@@ -226,6 +226,23 @@ subagent_env() {
 	unset CLAUDE_CODE_SUBAGENT_MODEL_FORCE
 }
 # subagent:end
+# compact:begin
+# Context cap (the admin's setting, /run/aiagent-room/compact-window): the
+# tokens at which this room's Claude compacts itself
+# (CLAUDE_CODE_AUTO_COMPACT_WINDOW). Read at each start. A file that is empty,
+# missing or not a number from 100000 to 1000000 is off, and the variable is
+# unset; its text is only matched, never run.
+cw_file=${AIAGENT_COMPACT_WINDOW_FILE:-/run/aiagent-room/compact-window}
+compact_env() {
+	local n
+	n=$(head -c 16 "$cw_file" 2>/dev/null)
+	if (LC_ALL=C; [[ "$n" =~ ^[1-9][0-9]{5,6}$ ]]) && [ "$n" -ge 100000 ] && [ "$n" -le 1000000 ]; then
+		export CLAUDE_CODE_AUTO_COMPACT_WINDOW=$n
+	else
+		unset CLAUDE_CODE_AUTO_COMPACT_WINDOW
+	fi
+}
+# compact:end
 signed_in() { claude auth status >/dev/null 2>&1; }
 
 # settle: once the CLI is up, put it where a room must be. The CLI does not
@@ -272,6 +289,7 @@ boxtext() {
 while :; do
 	claude_env
 	subagent_env
+	compact_env
 	room_rules
 	rs=$(rules_state)
 	watch_rules "$rs" $$ </dev/null >/dev/null 2>&1 &

@@ -91,9 +91,16 @@ login subscription (no `apiKeyHelper` in the settings).
   the job's whole budget is charged.
 - Result: `<workspace>/.aiagent/jobs/<id>/result.json` (0600) with the key
   redacted (the exact key and any `sk-ant-...` shape).
-- Working directory: must resolve (symlinks followed) to inside a workspace
-  root. HTTP names a configured workspace plus an optional sub folder; the CLI
-  takes the configured workspace that contains `--dir`.
+- Working directory: must resolve (symlinks followed) to inside the job's
+  root. HTTP names a configured workspace plus an optional sub folder. The CLI
+  takes the configured workspace that contains `--dir`; when none does (a new
+  install has none), the root is the git repository `--dir` is in, or `--dir`
+  itself, so a job runs anywhere without a workspace being added first. Such a
+  root is refused when it is too wide or holds credentials: `/`, the home
+  folder or anything above it, a folder that holds or is inside the service's
+  state dir, `~/.claude`, `~/.config/aiagent`, `~/.config/gcloud`, and any path
+  with `.ssh`, `.aws`, `.gnupg` or `joinanny-keys` in it. Add a workspace only
+  when a job must read across several repositories at once.
 - Entry points: HTTP (`POST /api-jobs`, `GET /api-jobs/:id`) and
   `aiagent research --dir DIR --prompt-file FILE [--model opus] [--budget N] [--no-web]`.
   The CLI runs the job in its own process on the same state dir (the pattern of

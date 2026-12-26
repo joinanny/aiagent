@@ -1,6 +1,6 @@
 ---
 name: right-model
-description: Which model tier to use for which work on this machine (top, mid, small). Read before you delegate to a subagent, when a task turns out harder than the session's model handles well, and when you are about to hand work in.
+description: Which model tier to use for which work on this machine (top, mid, small). Read before you delegate to a subagent or ask a read-only question (those go to the API key), when a task turns out harder than the session's model handles well, and when you are about to hand work in.
 ---
 
 # Right model
@@ -32,6 +32,33 @@ Then, in this order:
    line: "this needs the top model: <reason>". They raise the session's model
    from the web or app model picker, or in the CLI. Do not raise your own
    session's model yourself.
+
+## One-shot questions go to the API key, every time
+
+The plan's quota (5 hours, 7 days) is what interactive sessions and subagents
+spend. The admin also holds a separate monthly API credit that pays only for
+one-shot `claude -p` jobs, and it is lost if it is not used. So before you
+pick a tier for a piece of work, ask whether it is a question that one prompt
+can answer without writing or running anything: look something up, read and
+summarise, review a diff or a branch, compare two designs, audit a document,
+check a plan. If it is, do not spend a turn or a subagent on it:
+
+    aiagent research --dir DIR --prompt-file FILE [--model haiku|sonnet|opus] [--budget USD]
+
+- Write the whole question in the prompt file so one run finishes it: the
+  goal, the files or folders to read, what is already known or ruled out, and
+  the exact form of the answer. There is no follow-up turn; a vague prompt
+  wastes the run.
+- Pick the model by the same table: `haiku` to look up, `sonnet` to review,
+  `opus` for design, security or a hard diagnosis. A top-model answer paid by
+  the credit is better than raising the session.
+- It reads only (no edit, no shell). Read the result file it prints, not the
+  whole input. Add `--no-web` for private code.
+- `DIR` needs no setup: the job reads the workspace that holds it, or else the
+  git repository it is in. Name the project folder, not the home folder.
+- A room's session is refused (the command says so): use `finder` or `runner`,
+  or ask the admin session to run the job. Caps and details: the
+  `token-budget` skill and `docs/API_KEY_JOBS.md`.
 
 ## Subagents
 
@@ -71,6 +98,8 @@ The top model is for the hard part only.
 
 ## Do not
 
+- Spend a session turn or a subagent on a read-only question that one
+  `aiagent research` run can answer.
 - Use the top model to read, search or run tests.
 - Ask for the top model before trying, unless the task is plainly one of the
   three in the table.

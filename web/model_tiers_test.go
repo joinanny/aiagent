@@ -58,3 +58,22 @@ func TestTheAdminSetsTheSubagentCapNextToTheTiers(t *testing.T) {
 		}
 	}
 }
+
+// Owner, 2026-12-26: the context cap is a select (no limit / 200K-600K) in the
+// tiers area, posted with the tiers, in every language.
+func TestTheAdminSetsTheContextCapNextToTheTiers(t *testing.T) {
+	box := jsFunc(t, readWebFile(t, "app.js"), "policyBox")
+	for _, want := range []string{"claudeCompactWindow", "winSel", "tr('ไม่จำกัด')", "400000"} {
+		if !strings.Contains(box, want) {
+			t.Errorf("policyBox lacks %s", want)
+		}
+	}
+	for _, f := range []string{"i18n.js", "i18n_ja.js", "i18n_ru.js", "i18n_zh.js"} {
+		dict := readWebFile(t, f)
+		for _, key := range []string{"'ไม่จำกัด'", "'เพดาน context ของ session (Claude) →'"} {
+			if strings.Count(dict, key+":") != 1 {
+				t.Errorf("%s must have %s exactly once", f, key)
+			}
+		}
+	}
+}

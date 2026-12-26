@@ -249,7 +249,7 @@ if [ "$with_service" = yes ]; then
 			install -m 0755 "$root/packaging/room-share.py" /usr/local/lib/aiagent/room-share.py
 			# hook scripts: room-share.py copies them read-only to the rooms (docs/CONTEXT_STANDARD.md)
 			install -d -m 0755 /usr/local/lib/aiagent/hooks
-			install -m 0755 "$root/packaging/hooks/trim-output" "$root/packaging/hooks/guard-secrets" "$root/packaging/hooks/format-after-edit" "$root/packaging/hooks/handoff-note" /usr/local/lib/aiagent/hooks/
+			install -m 0755 "$root/packaging/hooks/trim-output" "$root/packaging/hooks/guard-secrets" "$root/packaging/hooks/guard-danger" "$root/packaging/hooks/format-after-edit" "$root/packaging/hooks/handoff-note" /usr/local/lib/aiagent/hooks/
 			# slash commands (done.md): room-share.py copies them read-only to the rooms
 			install -d -m 0755 /usr/local/lib/aiagent/commands
 			install -m 0644 "$root"/packaging/commands/*.md /usr/local/lib/aiagent/commands/

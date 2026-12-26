@@ -4326,11 +4326,18 @@ async function policyBox () {
   capSel.onchange = syncCap
   syncCap()
   const capValue = () => capSel.value === '*' ? capCustom.value.trim() : capSel.value
+  // context cap: no limit, or the tokens at which a Claude session compacts itself
+  const winNow = Number(tiers.claudeCompactWindow) || 0
+  const winSteps = [200000, 300000, 400000, 600000]
+  const winSel = h('select', { 'data-window': 'select' }, h('option', { value: '0' }, tr('ไม่จำกัด')),
+    winSteps.concat(winNow && !winSteps.includes(winNow) ? [winNow] : []).map(n => h('option', { value: String(n) }, (n / 1000) + 'K')))
+  winSel.value = String(winNow)
   const saveTiers = async () => {
     try {
       const body = {}
       tierIns.forEach(i => { body[i.getAttribute('data-tier')] = i.value.trim() })
       body.claudeSubagentCap = capValue()
+      body.claudeCompactWindow = Number(winSel.value) || 0
       const res = await api('/policy/tiers', { method: 'POST', body })
       if (st.policy && res && res.policy) st.policy = Object.assign({}, st.policy, { policy: res.policy })
       st.models = null
@@ -4343,6 +4350,8 @@ async function policyBox () {
     h('label', { class: 'polRow' }, h('span', null, tr('Antigravity: ตัวบน / ตัวเล็ก →')), tierIns[4], tierIns[5]),
     h('label', { class: 'polRow capRow' }, h('span', null, tr('เพดาน model ของ sub-agent (Claude) →')), capSel, capCustom),
     h('p', { class: 'note' }, tr('เมื่อเปิด ทุก sub-agent ของทุก session Claude ที่ aiagent เริ่มจะรันด้วย model นี้ตรง ๆ แม้คำสั่งขอ model อื่นหรือขอตัวเล็กกว่า จึงเป็นทั้งเพดานและพื้น · มีผลเมื่อ session เริ่มหรือเริ่มใหม่ · ปิดไว้คือใช้ model ตัวเล็กเป็นค่าเริ่มต้นโดยไม่บังคับ')),
+    h('label', { class: 'polRow capRow' }, h('span', null, tr('เพดาน context ของ session (Claude) →')), winSel),
+    h('p', { class: 'note' }, tr('เมื่อถึงจำนวน token นี้ session Claude ที่ aiagent เริ่มจะย่อ context เอง แทนที่จะโตจนเต็มหน้าต่างของ model แล้วอ่านซ้ำทุกรอบ · มีผลเมื่อ session เริ่มหรือเริ่มใหม่')),
     h('p', { class: 'note' }, tr('ตัวกลางคือ model เริ่มต้นด้านบน · session ที่ถูกยกขึ้นเกินค่าเริ่มต้นจะกลับค่าเริ่มต้นเมื่อล้าง context หรือส่งงานเข้ารีวิวเท่านั้น ไม่มีการจับเวลา · ช่องที่เว้นว่างคือยังไม่กำหนด')),
     h('button', { type: 'button', class: 'pri', onclick: saveTiers }, tr('บันทึก')))
   const aa = h('input', { type: 'checkbox' })

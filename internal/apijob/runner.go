@@ -244,6 +244,10 @@ func (p *Prepared) Run(ctx context.Context) Result {
 	if d, err := filepath.EvalSymlinks(p.jobDir); err != nil || !strings.HasPrefix(d, p.root+string(filepath.Separator)) {
 		return p.fail("error", "the job folder is outside the workspace")
 	}
+	// results hold what the job read: keep them out of the repository's commits
+	if gi := filepath.Join(filepath.Dir(p.jobDir), ".gitignore"); !exists(gi) {
+		_ = os.WriteFile(gi, []byte("*\n"), 0o600)
+	}
 	settings, err := os.CreateTemp("", "aiagent-job-*.json") // 0600
 	if err != nil {
 		return p.fail("error", "could not write the job settings")
@@ -439,4 +443,9 @@ func ReadResult(jobDir string) string {
 		return ""
 	}
 	return truncate(Redact(p.Result, ""), maxTextRunes)
+}
+
+func exists(p string) bool {
+	_, err := os.Lstat(p)
+	return err == nil
 }

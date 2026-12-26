@@ -3,6 +3,13 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.38.0 (2026-12-26)
+
+- feat(context): a context cap. The admin sets the tokens (200K to 600K, or no limit) at which every Claude Code session aiagent starts compacts itself, instead of growing to the model's whole window and re-reading it every turn (settings, "Model tiers"; `CLAUDE_CODE_AUTO_COMPACT_WINDOW`). Off until set; applies when a session starts or restarts. Rooms need the new `packaging/agent-loop.sh`.
+- feat(hooks): `guard-danger`, a room hook that blocks commands that take the machine down or wipe it: reboot and shutdown, a recursive delete of `/`, the home folder or a system folder, a disk format, a forced `git push`. A guard against a mistake, not a sandbox (`docs/CONTEXT_STANDARD.md`, section 8).
+- feat(research): `aiagent research` runs in any project folder without a workspace being added first: outside a workspace the job reads the git repository the folder is in (or the folder). Roots that are too wide or hold credentials (`/`, the home folder, `.ssh`, the state dir) are refused.
+- docs(skills): `right-model` now sends every read-only one-shot question to `aiagent research` (the API credit) before a session turn or a subagent is spent on it.
+
 ## v1.37.0 (2026-12-25)
 
 - feat(relay): relay v2 for the phone app, over the operating system's own TLS 1.3, end to end through a relay that sees only ciphertext. Off by default: nothing starts without `--relay-tls` (or `AIAGENT_RELAY_TLS=1`) and `--relay-url`. Still a test path: AI-assisted review, not an independent audit (`docs/V6_RELAY_TLS_V2.md`).

@@ -11,7 +11,7 @@
 #                                    room's ~/.claude/agents by agent-loop.sh
 #   MEMORY=/path/to/memory           only files whose frontmatter has "share: rooms"
 #   COMMANDS=/usr/local/lib/aiagent/commands   slash commands (done.md) copied to ROOM/commands
-#   HOOKS=/usr/local/lib/aiagent/hooks   the hook scripts (trim-output, guard-secrets) copied, root-owned 0755, to
+#   HOOKS=/usr/local/lib/aiagent/hooks   the hook scripts (trim-output, guard-secrets, guard-danger) copied, root-owned 0755, to
 #                                    ROOM/hooks (docs/CONTEXT_STANDARD.md); hooks/external.list names the external rooms
 #   DUTIES=/etc/aiagent/room-duties.conf  each room's duty (room=frontend|backend|fullstack|tester|admin|external),
 #                                    written by aiagent when the admin sets one
