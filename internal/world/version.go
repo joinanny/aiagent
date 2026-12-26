@@ -1,7 +1,7 @@
 package world
 
 // Version is the aiagent release, shown next to the machine name on the web.
-const Version = "1.37.0"
+const Version = "1.38.0"
 
 // version is the release this service is serving now: /me names it to a page
 // as it loads, every hello of the live stream again, so a page left open
