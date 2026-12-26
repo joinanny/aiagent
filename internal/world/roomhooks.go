@@ -57,13 +57,13 @@ func hookHandlers(dir string, names ...string) []hookHandler {
 	return out
 }
 
-// claudeHooks is the "hooks" value of a Claude Code settings file: the guard
-// on every tool that reads or writes, then the output trimmer on shell
-// commands. A hook can only add a block; the admin's rules and the room's
+// claudeHooks is the "hooks" value of a Claude Code settings file: the secret
+// guard on every tool that reads or writes, the command guard (power, wipe,
+// forced push) and then the output trimmer on shell commands. A hook can only add a block; the admin's rules and the room's
 // permission settings still apply on top.
 func claudeHooks(dir string) map[string]any {
 	return map[string]any{"PreToolUse": []hookGroup{
-		{Matcher: "Bash", Hooks: hookHandlers(dir, "guard-secrets", "trim-output")},
+		{Matcher: "Bash", Hooks: hookHandlers(dir, "guard-secrets", "guard-danger", "trim-output")},
 		{Matcher: "Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob", Hooks: hookHandlers(dir, "guard-secrets")},
 	}, "PostToolUse": []hookGroup{
 		{Matcher: "Edit|Write|MultiEdit", Hooks: hookHandlers(dir, "format-after-edit")},
@@ -103,7 +103,7 @@ func withClaudeHooks(args []string, dir string) []string {
 // reviews it, and nobody can in a room: --dangerously-bypass-hook-trust runs
 // it (and any hook in a project the room opens) for this invocation.
 func codexHookArgs(dir string) []string {
-	b, _ := json.Marshal([]hookGroup{{Matcher: ".*", Hooks: hookHandlers(dir, "guard-secrets")}})
+	b, _ := json.Marshal([]hookGroup{{Matcher: ".*", Hooks: hookHandlers(dir, "guard-secrets", "guard-danger")}})
 	// a JSON array of objects is valid TOML inline-table syntax too
 	f, _ := json.Marshal([]hookGroup{{Matcher: "apply_patch|Edit|Write", Hooks: hookHandlers(dir, "format-after-edit")}})
 	return []string{"--dangerously-bypass-hook-trust", "-c", "hooks.PreToolUse=" + string(b), "-c", "hooks.PostToolUse=" + string(f)}
@@ -116,7 +116,7 @@ func agyHook(dir string) json.RawMessage {
 	b, _ := json.Marshal(map[string]any{
 		"PreToolUse": []hookGroup{
 			{Matcher: "*", Hooks: hookHandlers(dir, "guard-secrets")},
-			{Matcher: "run_command", Hooks: hookHandlers(dir, "trim-output")},
+			{Matcher: "run_command", Hooks: hookHandlers(dir, "guard-danger", "trim-output")},
 		},
 		"PostToolUse": []hookGroup{
 			{Matcher: "write_to_file|replace_file_content|multi_replace_file_content", Hooks: hookHandlers(dir, "format-after-edit")},

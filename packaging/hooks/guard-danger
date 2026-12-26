@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+# packaging/hooks/guard-danger - PreToolUse hook: stop an agent running a
+# command that takes the machine down or wipes it. Stdlib only. Fails closed:
+# input it cannot read is blocked. It judges the commands that would run, not
+# words inside a quoted string, a commit message or a file name.
+#
+#   guard-danger      JSON on stdin from Claude Code, Codex or Antigravity;
+#                     blocks with exit 2 + a message on stderr (Claude Code,
+#                     Codex) or with {"decision":"deny","reason":...}
+#                     (Antigravity). Tools that are not a shell pass.
+#
+# Refused: power (reboot, shutdown, halt, poweroff, init 0/6, systemctl
+# reboot/poweroff/halt/kexec); a recursive rm, chmod or chown of /, the home
+# folder or a top-level system folder; mkfs, wipefs, dd or a redirect onto a
+# disk device; a forced git push (--force-with-lease is allowed); a fork bomb.
+# Also inside sudo, env, timeout, xargs, sh -c, eval, $(...) and ssh.
+# This is a guard against a mistake, not a sandbox: a command hidden in a
+# script file or built from variables is not seen.
+import json, re, shlex, sys
+
+POWER = {"reboot", "shutdown", "halt", "poweroff"}
+SYSTEMCTL = {"reboot", "poweroff", "halt", "kexec", "suspend", "hibernate"}
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+TOP = {"", "~", "$HOME", "${HOME}", "/etc", "/usr", "/var", "/home", "/root", "/bin", "/sbin", "/boot", "/lib", "/lib64",
+       "/opt", "/srv", "/dev", "/proc", "/sys", "/run", "/Users", "/System", "/Library", "/Applications", "/Volumes", "/private"}
+DISK = re.compile(r"^/dev/(?:sd|hd|vd|xvd|nvme|mmcblk|disk|rdisk|dm-|md|loop)")
+SEPARATORS = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n", "`", ";;"}
+# wrappers that run the command after them, with the options that take a value
+WRAPPERS = {"sudo": {"-u", "-g", "-h", "-p", "-C", "-T", "-r", "-t", "-D"}, "doas": {"-u", "-C"}, "env": {"-u", "-C", "-S"},
+            "nohup": set(), "exec": {"-a"}, "command": set(), "time": set(), "nice": {"-n"}, "ionice": {"-c", "-n", "-p"},
+            "timeout": {"-s", "-k"}, "xargs": {"-n", "-I", "-P", "-L", "-d", "-s", "-E", "-a"}, "stdbuf": {"-i", "-o", "-e"},
+            "setsid": set(), "watch": {"-n"}, "caffeinate": {"-t", "-w"}, "builtin": set()}
+ASSIGN = re.compile(r"^[A-Za-z_]\w*=")
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\s*\2[ \t]*(?=\n|$)", re.S)
+
+
+def target(tok):
+    """A path as rm sees it: without a trailing /, /* or quotes."""
+    t = tok.strip("'\"")
+    t = re.sub(r"/\*$", "", t)
+    if len(t) > 1 or t == "/":
+        t = t.rstrip("/")
+    return t
+
+
+def simple(tok):
+    """Why one simple command (a list of words) is refused, or ''."""
+    tok = [t for t in tok if t not in ("{", "}")]
+    while tok and tok[0] in ("then", "do", "else", "elif", "if", "while", "until", "!"):
+        tok.pop(0)
+    while tok:
+        while tok and ASSIGN.match(tok[0]):
+            tok.pop(0)
+        if not tok:
+            return ""
+        name = tok[0].rsplit("/", 1)[-1]
+        if name not in WRAPPERS:
+            break
+        takes = WRAPPERS[name]
+        tok.pop(0)
+        while tok and (tok[0].startswith("-") or ASSIGN.match(tok[0])):
+            if tok.pop(0) in takes and tok:
+                tok.pop(0)
+        if name == "timeout" and tok:
+            tok.pop(0)  # the duration
+    if not tok:
+        return ""
+    name, args = tok[0].rsplit("/", 1)[-1], tok[1:]
+    if name in POWER:
+        return "turning the machine off or restarting it"
+    if name in ("init", "telinit") and args[:1] in (["0"], ["6"]):
+        return "turning the machine off or restarting it"
+    if name == "systemctl" and any(a in SYSTEMCTL for a in args if not a.startswith("-")):
+        return "turning the machine off or restarting it"
+    if name in SHELLS:
+        for i, a in enumerate(args):
+            if re.fullmatch(r"-[a-z]*c[a-z]*", a) and i + 1 < len(args):
+                return check(args[i + 1])
+        return ""
+    if name == "eval":
+        return check(" ".join(args))
+    if name == "ssh":
+        for i in range(1, len(args)):
+            why = check(" ".join(args[i:])) if len(args[i:]) == 1 else simple(args[i:])
+            if why:
+                return why
+        return ""
+    flags = [a for a in args if a.startswith("-")]
+    words = [a for a in args if not a.startswith("-")]
+    recursive = any(a in ("--recursive",) or (not a.startswith("--") and re.search(r"[rR]", a)) for a in flags)
+    if name == "rm":
+        if "--no-preserve-root" in flags:
+            return "deleting the root folder"
+        if recursive and any(target(w) in TOP for w in words):
+            return "deleting the root, the home folder or a system folder"
+    if name in ("chmod", "chown", "chgrp") and recursive and any(target(w) in TOP for w in words[1:]):
+        return "changing the permissions of the root, the home folder or a system folder"
+    if name.startswith("mkfs") or name == "wipefs":
+        return "formatting or wiping a disk"
+    if name == "dd" and any(a.startswith("of=") and DISK.match(a[3:]) for a in args):
+        return "writing over a disk device"
+    for i, a in enumerate(tok[:-1]):
+        if a in (">", ">>", ">|") and DISK.match(tok[i + 1]):
+            return "writing over a disk device"
+    if name == "git":
+        rest, sub = list(args), ""
+        while rest:
+            a = rest.pop(0)
+            if a in ("-C", "-c", "--git-dir", "--work-tree") and rest:
+                rest.pop(0)
+            elif not a.startswith("-"):
+                sub = a
+                break
+        if sub == "push":
+            for a in rest:
+                if a == "--force" or a.startswith("--force=") or (a.startswith("-") and not a.startswith("--") and "f" in a) or (a.startswith("+") and len(a) > 1):
+                    return "a forced git push (use --force-with-lease, or ask the user)"
+    return ""
+
+
+def words(cmd):
+    """The command as simple commands, each a list of words; quotes removed."""
+    lex = shlex.shlex(cmd, posix=True, punctuation_chars="();<>|&")
+    lex.whitespace = " \t\r"
+    lex.wordchars += "$%+,:@^![]#{}"
+    lex.commenters = ""
+    out, cur = [], []
+    for t in lex:
+        if t in SEPARATORS:
+            out.append(cur)
+            cur = []
+        else:
+            cur.append(t)
+    out.append(cur)
+    return [c for c in out if c]
+
+
+def check(cmd):
+    if re.search(r":\s*\(\s*\)\s*\{[^}]*:\s*\|\s*:", cmd):
+        return "a fork bomb"
+    # a here-document is data, unless a shell reads it
+    def body(m):
+        head = cmd[:m.start()].rsplit("\n", 1)[-1]
+        first = re.split(r"[;&|]", head)[-1].split()
+        return "\n" + m.group(3) + "\n" if first and first[0].rsplit("/", 1)[-1] in SHELLS | {"sudo"} else "\n"
+    cmd = HEREDOC.sub(body, cmd)
+    try:
+        cmds = words(cmd)
+    except ValueError:  # an unbalanced quote: split it the plain way
+        cmds = [seg.split() for seg in re.split(r"[;&|\n()`]+", cmd)]
+    for c in cmds:
+        why = simple(c)
+        if why:
+            return why
+    return ""
+
+
+def main():
+    agy = False
+    try:
+        ev = json.load(sys.stdin)
+        if not isinstance(ev, dict):
+            raise ValueError
+        tc = ev.get("toolCall")
+        agy = isinstance(tc, dict)
+        args = (tc.get("args") or {}) if agy else (ev.get("tool_input") or {})
+        cmd = ""
+        if isinstance(args, dict):
+            for k in ("command", "CommandLine", "cmd"):
+                if isinstance(args.get(k), str):
+                    cmd = args[k]
+                    break
+                if isinstance(args.get(k), list):  # Codex: an argv
+                    cmd = " ".join(shlex.quote(str(x)) for x in args[k])
+                    break
+        why = check(cmd) if cmd else ""
+    except Exception:
+        why = "input this guard could not read"
+    if not why:
+        return 0
+    msg = "Blocked by the room's command guard: " + why + ". Ask the user to run it if it is really needed."
+    if agy:
+        print(json.dumps({"decision": "deny", "reason": msg}))
+        return 0
+    sys.stderr.write(msg + "\n")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
