@@ -146,6 +146,20 @@ Three tiers per CLI. The admin sets them in settings ("Model tiers"); `GET
   "ปรับ model กลับเป็นค่าเริ่มต้น (X → Y)" (`modelRevert` on the session in
   the API: `from`, `to`, `at`, `applied` = `now` | `nextStart`).
 
+### Context cap
+
+A session on a model with a large window grows until it fills it, and every
+turn re-reads the whole conversation. The admin can set a **context cap**
+(settings, "Model tiers": no limit, 200K, 300K, 400K or 600K tokens; `POST
+/policy/tiers`, field `claudeCompactWindow`, 0 = off, 100000 to 1000000).
+While it is on, every Claude Code session aiagent starts gets
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW=<tokens>` (rooms read it from
+`/run/aiagent-room/compact-window` at each start), so Claude Code compacts the
+conversation itself at that size. It applies when a session starts or
+restarts. Codex and Antigravity have no such setting and are not changed. The
+cap is a backstop: the rule is still to write `HANDOFF.md` and clear when a
+job ends (section 4).
+
 ### Token budget feed
 
 The world service writes `/run/aiagent-room/quota.json` (world-readable, numbers
@@ -189,7 +203,7 @@ shows a room spending more for the same work.
 ## 8. Hooks: controls that do not depend on the model remembering
 
 A rule in a rules file is followed when the model remembers it. A hook is a
-script the CLI itself runs before a tool call, so it holds either way. Two
+script the CLI itself runs before a tool call, so it holds either way. The
 shared scripts (`packaging/hooks/`, stdlib Python 3, no logging of values):
 
 - `trim-output`: a shell command's output goes to a file under the room's work
@@ -210,6 +224,16 @@ shared scripts (`packaging/hooks/`, stdlib Python 3, no logging of values):
   outside git, with shorter values. It fails closed and says only the
   category. For an `external` room (listed in `hooks/external.list`) it is
   stricter: any token file, `.env.example`, `/etc/aiagent`.
+- `guard-danger`: blocks a shell command that takes the machine down or wipes
+  it: power (`reboot`, `shutdown`, `halt`, `poweroff`, `init 0/6`,
+  `systemctl reboot/poweroff/halt`), a recursive `rm`, `chmod` or `chown` of
+  `/`, the home folder or a top-level system folder, `mkfs`, `wipefs`, `dd` or
+  a redirect onto a disk device, a forced `git push` (`--force-with-lease` is
+  allowed) and a fork bomb; also inside `sudo`, `env`, `timeout`, `xargs`,
+  `sh -c`, `eval`, `$(...)` and `ssh`. It judges the commands that would run,
+  not words in a string or a commit message. It fails closed. It is a guard
+  against a mistake, not a sandbox: a command hidden in a script file or
+  built from variables is not seen.
 
 - `format-after-edit` (PostToolUse of Edit/Write/MultiEdit; Codex
   `apply_patch`; agy file tools): runs the edited file's own formatter only if
@@ -226,6 +250,7 @@ the room's permission settings still apply on top.
 | control | Claude Code | Codex 0.175 | Antigravity (agy 1.5) |
 |---|---|---|---|
 | block secret reads/writes | `hooks.PreToolUse` in `--settings` (exit 2) | `-c hooks.PreToolUse=[...]` + `--dangerously-bypass-hook-trust` (exit 2) | `~/.gemini/config/hooks.json` `PreToolUse` (`{"decision":"deny"}`) |
+| block power, wipe and forced-push commands | the same `PreToolUse`, matcher `Bash` (exit 2) | the same `-c hooks.PreToolUse` (exit 2; not run live) | `PreToolUse` on `run_command` (`{"decision":"deny"}`; not run live) |
 | trim long shell output | PreToolUse `updatedInput` (verified live) | not available: PreToolUse can block, not rewrite (verified: the rewrite fails) | `PreToolUse` `overwrite` of `CommandLine` (per its docs; not run live) |
 | format after an edit | `hooks.PostToolUse` `Edit\|Write\|MultiEdit` | `-c hooks.PostToolUse=[...]` matcher `apply_patch\|Edit\|Write` (wired; the patch-path shape was not run live) | `hooks.json` `PostToolUse` on `write_to_file`, `replace_file_content`, `multi_replace_file_content` (per its docs; not run live) |
 | note the HANDOFF.md at start | `hooks.SessionStart` `startup\|clear` | not wired (rules text only) | not wired (rules text only) |

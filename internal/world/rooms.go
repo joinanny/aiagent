@@ -17,6 +17,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -142,6 +143,9 @@ func (o *OSUsers) subagentModelPath() string {
 func (o *OSUsers) subagentCapPath() string {
 	return filepath.Join(o.ModelDir, "subagent-cap")
 }
+func (o *OSUsers) compactWindowPath() string {
+	return filepath.Join(o.ModelDir, "compact-window")
+}
 func (o *OSUsers) businessPath() string { return filepath.Join(o.ModelDir, "business.json") }
 func (o *OSUsers) autoApprovePath() string {
 	return filepath.Join(o.ModelDir, "autoapprove")
@@ -182,6 +186,14 @@ func (s *Service) writeRoomModel(model string, defs ModelDefaults) {
 	}
 	if err := writeFileAtomic(s.OSUsers.subagentCapPath(), []byte(capModel+"\n"), 0o644); err != nil {
 		log.Printf("room subagent cap: %v", err)
+	}
+	// The context cap, the same way: empty = off.
+	window := ""
+	if compactWindowOK(pol.Tiers.ClaudeCompactWindow) {
+		window = strconv.Itoa(pol.Tiers.ClaudeCompactWindow)
+	}
+	if err := writeFileAtomic(s.OSUsers.compactWindowPath(), []byte(window+"\n"), 0o644); err != nil {
+		log.Printf("room context cap: %v", err)
 	}
 	if raw, err := json.Marshal(roomDefaults{ModelDefaults: defs, Tiers: &pol.Tiers, DeleteMergedBranches: pol.DeleteMergedBranches}); err != nil {
 		log.Printf("room defaults: %v", err)

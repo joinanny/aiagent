@@ -17,6 +17,7 @@ package world
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,27 +43,45 @@ type ModelTiers struct {
 	// CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1, so every sub-agent runs exactly that
 	// model: a ceiling and a floor, whatever a call or an agent file asks for.
 	ClaudeSubagentCap string `json:"claudeSubagentCap"`
+	// ClaudeCompactWindow is the context cap (owner, 2026-12-26): 0 = off,
+	// otherwise the tokens at which every Claude Code session aiagent starts
+	// compacts itself (CLAUDE_CODE_AUTO_COMPACT_WINDOW), so a long session
+	// does not grow to the model's whole window and re-read it every turn.
+	ClaudeCompactWindow int `json:"claudeCompactWindow"`
 }
 
 const (
 	subagentModelEnv = "CLAUDE_CODE_SUBAGENT_MODEL"
 	subagentForceEnv = "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"
+	compactWindowEnv = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+	// the context cap's range: below it a session compacts every few turns,
+	// above it is past any model's window
+	minCompactWindow = 100_000
+	maxCompactWindow = 1_000_000
 )
+
+func compactWindowOK(n int) bool { return n >= minCompactWindow && n <= maxCompactWindow }
 
 // subagentEnv is the environment every Claude Code session aiagent starts
 // gets, as NAME=value pairs for tmux -e (one argv element each, never a shell
 // string). Cap off: the small tier as the default, not forced, so a call that
 // names a model still wins. Cap on: the cap, forced. A value that is not a
-// model id is never passed on.
+// model id is never passed on. The context cap, when on, goes with them.
 func subagentEnv(t ModelTiers) []string {
+	var env []string
 	if modelIDRE.MatchString(t.ClaudeSubagentCap) {
-		return []string{subagentModelEnv + "=" + t.ClaudeSubagentCap, subagentForceEnv + "=1"}
+		env = []string{subagentModelEnv + "=" + t.ClaudeSubagentCap, subagentForceEnv + "=1"}
+	} else {
+		small := t.ClaudeSmall
+		if !modelIDRE.MatchString(small) {
+			small = DefaultClaudeSmallModel
+		}
+		env = []string{subagentModelEnv + "=" + small}
 	}
-	small := t.ClaudeSmall
-	if !modelIDRE.MatchString(small) {
-		small = DefaultClaudeSmallModel
+	if compactWindowOK(t.ClaudeCompactWindow) {
+		env = append(env, compactWindowEnv+"="+strconv.Itoa(t.ClaudeCompactWindow))
 	}
-	return []string{subagentModelEnv + "=" + small}
+	return env
 }
 
 // subagentTmuxArgs is subagentEnv as tmux new-session -e arguments.
@@ -100,6 +119,9 @@ func (t *ModelTiers) clean() {
 	}
 	if !modelIDRE.MatchString(t.ClaudeSubagentCap) {
 		t.ClaudeSubagentCap = "" // off
+	}
+	if !compactWindowOK(t.ClaudeCompactWindow) {
+		t.ClaudeCompactWindow = 0 // off
 	}
 }
 
@@ -193,6 +215,9 @@ func (s *Service) SetModelTiers(t ModelTiers) (Policy, error) {
 			return Policy{}, err
 		}
 	}
+	if t.ClaudeCompactWindow != 0 && !compactWindowOK(t.ClaudeCompactWindow) {
+		return Policy{}, &APIError{400, "AIAGENT_BAD_REQUEST", "เพดาน context ต้องอยู่ระหว่าง 100,000 ถึง 1,000,000 token หรือ 0 เพื่อปิด"}
+	}
 	policyMu.Lock()
 	p := s.LoadPolicy()
 	now := time.Now().UTC()
@@ -215,12 +240,18 @@ func (s *Service) handleSetModelTiers(c fiber.Ctx) error {
 	}
 	// a page that does not know the cap leaves it as it is
 	var probe struct {
-		Cap *string `json:"claudeSubagentCap"`
+		Cap    *string `json:"claudeSubagentCap"`
+		Window *int    `json:"claudeCompactWindow"`
 	}
-	if json.Unmarshal(c.Body(), &probe) == nil && probe.Cap == nil {
-		t.ClaudeSubagentCap = s.LoadPolicy().Tiers.ClaudeSubagentCap
+	if json.Unmarshal(c.Body(), &probe) == nil {
+		if probe.Cap == nil {
+			t.ClaudeSubagentCap = s.LoadPolicy().Tiers.ClaudeSubagentCap
+		}
+		if probe.Window == nil {
+			t.ClaudeCompactWindow = s.LoadPolicy().Tiers.ClaudeCompactWindow
+		}
 	}
-	return s.mutate(c, "aiagent.modelTiers", append([]string{}, t.ClaudeTop, t.ClaudeSmall, t.CodexTop, t.CodexSmall, t.AgyTop, t.AgySmall, t.ClaudeSubagentCap), func() (any, error) {
+	return s.mutate(c, "aiagent.modelTiers", append([]string{}, t.ClaudeTop, t.ClaudeSmall, t.CodexTop, t.CodexSmall, t.AgyTop, t.AgySmall, t.ClaudeSubagentCap, strconv.Itoa(t.ClaudeCompactWindow)), func() (any, error) {
 		p, err := s.SetModelTiers(t)
 		return fiber.Map{"policy": p}, err
 	})
