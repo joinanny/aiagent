@@ -265,7 +265,7 @@ function authHeaders (as) { as = st.as || as; return as ? { 'X-Aiagent-Token': s
 function viewAs (name) {
   st.as = name
   st.snap = null; quotaBaseline = null; st.accSig = ''; st.models = null; st.sel = null
-  st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.actions = undefined; st.revAt = 0; st.taskDetailFor = ''
+  st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.actions = undefined; st.night = undefined; st.nqDraft = undefined; st.revAt = 0; st.taskDetailFor = ''
   renderRoomChip()
   showPreview()
   $('accountsDlg').close()
@@ -368,7 +368,7 @@ async function poll () {
       st.me = await api('/me')
       if (reloadIfOld(st.me.version)) return
       st.meFor = st.token
-      st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.actions = undefined; st.revAt = 0; st.taskDetailFor = ''
+      st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.actions = undefined; st.night = undefined; st.nqDraft = undefined; st.revAt = 0; st.taskDetailFor = ''
       showMenu(st.me.role)
       showPreview()
       resetRelayTest() // another identity on this page: nothing of the previous user's relay client stays
@@ -383,6 +383,7 @@ async function poll () {
       st.revAt = Date.now()
       try { st.reviews = (await api('/reviews')).reviews || [] } catch (e) { /* keep */ }
       await loadAdminActions()
+      await loadNightQueue()
     }
     await loadBoard()
     render()
@@ -562,12 +563,91 @@ async function reloadReviews () {
     st.revAt = Date.now()
     st.reviews = (await api('/reviews')).reviews || []
     await loadAdminActions()
+    await loadNightQueue()
     if (st.snap) render()
   } catch (e) { /* keep last known */ }
 }
 // what rooms ask the admin to do next; a service without it keeps the list empty
 async function loadAdminActions () {
   try { st.actions = (await api('/admin-actions')).actions || [] } catch (e) { /* keep last known */ }
+}
+// the night queue is the main service's and the admin's own: none while an
+// admin views a room, and a phone's token is refused it
+async function loadNightQueue () {
+  if (isUser() || st.as) { st.night = undefined; return }
+  try { st.night = await api('/night-queue') } catch (e) { /* keep last known */ }
+}
+function nightQueueCard () {
+  const q = st.night
+  if (!q || isUser() || st.as) return null
+  const words = {
+    pending: tr('รออนุมัติ'), approved: tr('อนุมัติแล้ว รอพิมพ์ให้ agent'), running: tr('agent กำลังทำ'),
+    review: tr('รอตรวจ'), failed: tr('ไม่สำเร็จ'), cancelled: tr('ยกเลิกแล้ว')
+  }
+  const why = { timeout: tr('เกิน 3 ชั่วโมง'), session_gone: tr('session ปิดไปก่อนส่งงาน'), send_uncertain: tr('ไม่แน่ใจว่าข้อความถึง agent ไหม ระบบจะไม่ส่งซ้ำ') }
+  let card = null
+  const post = (tail, body, done) => onceFor('night', async () => {
+    const ok = await act('/night-queue' + tail, body, () => done)
+    await loadNightQueue()
+    const next = nightQueueCard()
+    if (next && card.isConnected) card.replaceWith(next)
+    return ok
+  })
+  // only the main service's own Claude sessions can take a task
+  const own = allSessions().filter(x => x.live && x.pinnable && x.runtimeType === 'claudeCode')
+  const now = q.sessionNow || q.sessionId
+  const chosen = own.find(x => x.sessionId === now) || own.find(x => x.sessionId === q.sessionId)
+  const sel = h('select', { 'aria-label': tr('session ที่ทำงานในคิว') },
+    h('option', { value: '' }, tr('เลือก session')),
+    q.sessionId && !chosen ? h('option', { value: q.sessionId }, tr('session ที่เลือกไว้ (ไม่ได้ทำงานอยู่)')) : null,
+    own.map(x => h('option', { value: x.sessionId }, x.displayName)))
+  sel.value = chosen ? chosen.sessionId : q.sessionId || ''
+  const on = h('input', { type: 'checkbox' })
+  on.checked = !!q.enabled
+  const save = () => {
+    if (on.checked && !sel.value) { on.checked = false; toast(tr('เลือก session ก่อนเปิดคิว'), true); return }
+    post('/settings', { enabled: on.checked, sessionId: sel.value }, on.checked ? tr('เปิดคิวกลางคืนแล้ว') : tr('ปิดคิวกลางคืนแล้ว'))
+  }
+  on.addEventListener('change', save)
+  sel.addEventListener('change', () => { if (!sel.value) on.checked = false; save() })
+  st.nqDraft = st.nqDraft || { title: '', bug: '' }
+  const title = h('input', { type: 'text', maxlength: 120, placeholder: tr('หัวข้อบั๊ก'), 'aria-label': tr('หัวข้อบั๊ก'), oninput: e => { st.nqDraft.title = e.currentTarget.value } })
+  title.value = st.nqDraft.title
+  const bug = h('textarea', { rows: 3, maxlength: 4000, placeholder: tr('อาการ และวิธีทำให้เกิดซ้ำ'), 'aria-label': tr('อาการ และวิธีทำให้เกิดซ้ำ'), oninput: e => { st.nqDraft.bug = e.currentTarget.value } })
+  bug.value = st.nqDraft.bug
+  const add = () => {
+    if (!title.value.trim() || !bug.value.trim()) { toast(tr('ใส่หัวข้อและรายละเอียดก่อน'), true); return }
+    const body = { title: title.value, bug: bug.value }
+    onceFor('nightadd', async () => {
+      if (!await act('/night-queue', body, () => tr('เพิ่มงานแล้ว รออนุมัติ'))) return
+      st.nqDraft = { title: '', bug: '' }
+      await loadNightQueue()
+      const next = nightQueueCard()
+      if (next && card.isConnected) card.replaceWith(next)
+    })
+  }
+  // unfinished ones in the order they run, then the last few that ended
+  const open = q.tasks.filter(t => ['pending', 'approved', 'running'].includes(t.status))
+  const ended = q.tasks.filter(t => !open.includes(t)).slice(-5).reverse()
+  const row = t => h('div', { class: 'nightTask' },
+    h('b', null, t.id + ' · ' + t.title),
+    h('small', null, (words[t.status] || t.status) + (t.reason ? ' · ' + (why[t.reason] || t.reason) : '')),
+    // the admin approves the words that will be typed, so a waiting one shows them
+    h('details', { open: t.status === 'pending' }, h('summary', null, tr('รายละเอียด')), h('p', { class: 'nightBug' }, t.bug)),
+    t.status === 'approved' && t.waiting ? h('p', null, serverText(t.waiting)) : null,
+    h('div', { class: 'actionBtns' },
+      t.status === 'pending' ? h('button', { type: 'button', class: 'pri', onclick: () => post('/' + t.id + '/approve', {}, tr('อนุมัติแล้ว')) }, tr('อนุมัติ')) : null,
+      open.includes(t) ? h('button', { type: 'button', class: 'ghost', onclick: () => post('/' + t.id + '/cancel', {}, tr('ยกเลิกแล้ว')) }, tr('ยกเลิก')) : null,
+      t.status === 'review' && t.reviewId && !($('reviewDlg').open) ? h('button', { type: 'button', class: 'ghost', onclick: () => openReview(t.reviewId) }, tr('เปิดหน้าตรวจ')) : null))
+  card = h('div', { class: 'actionCard nightQueue' },
+    h('b', null, tr('คิวกลางคืน')),
+    h('label', { class: 'uatPick' }, on, tr('เปิดคิวกลางคืน')),
+    sel,
+    h('p', { class: 'note' }, tr('บริการพิมพ์งานที่อนุมัติให้ session ที่เลือกทีละงานเมื่อว่าง บริการไม่ push หรือ merge เอง ส่วนการห้าม agent push เป็นคำสั่งในข้อความ')),
+    title, bug,
+    h('div', { class: 'actionBtns' }, h('button', { type: 'button', class: 'pri', onclick: add }, tr('เพิ่มงาน'))),
+    open.length || ended.length ? open.concat(ended).map(row) : h('p', { class: 'note' }, tr('ยังไม่มีงานในคิว')))
+  return card
 }
 // the buttons a request offers: only the admin answers one
 function adminActionButtons (a, userRole) {
@@ -4605,6 +4685,7 @@ function reviewList (withPast, alone) {
   return h('div', { class: 'revList' },
     actions.length ? h('h3', null, tr('คำขอให้ admin ทำต่อ')) : null,
     takerPicker(actions), actions.map(a => adminActionCard(a)),
+    nightQueueCard(),
     h('h3', null, tr('งานรอตรวจ (') + open.length + ')' + (alone ? '' : tr(' · ห้องทดสอบ'))),
     open.length ? open.map(row) : h('p', { class: 'note' }, tr('ยังไม่มีหน้าตรวจงาน — ให้ agent สร้างหน้า HTML สรุปงานแล้วรัน: aiagent review --title "…" page.html')),
     ended.length ? h('h3', null, tr('คำขอที่จบแล้ว')) : null, ended.map(a => adminActionCard(a)),
@@ -5180,7 +5261,7 @@ function signOut () {
   st.me = null
   st.meFor = '' // signing in again with the same token must load /me again (it was left set, so st.me stayed null)
   st.snap = null
-  st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.actions = undefined; st.revAt = 0; st.taskDetailFor = ''
+  st.tasks = undefined; st.pm = undefined; st.policy = undefined; st.actions = undefined; st.night = undefined; st.nqDraft = undefined; st.revAt = 0; st.taskDetailFor = ''
   safeSet(tokenKey, '')
   safeSet(roleKey, '')
   showMenu('')
@@ -8884,10 +8965,13 @@ async function sendToPM (ta) {
 function renderTaskReview () {
   const box = $('review')
   const pages = openPages()
-  const listed = pages.length || shownRequests(st.actions || []).length || st.revAll
+  // a poll must not rebuild the night queue's form under the person typing
+  const typing = document.activeElement
+  if (typing && box.contains(typing) && typing.matches('.nightQueue input[type=text], .nightQueue textarea')) return
+  const listed = pages.length || shownRequests(st.actions || []).length || st.night || st.revAll
   if (!st.tasks) {
     // drawn again only for news or a new minute: a poll must not shut an open choice
-    const key = JSON.stringify(['pages', isUser(), st.reviews, st.actions, st.revAll, Math.floor(Date.now() / 60000)])
+    const key = JSON.stringify(['pages', isUser(), st.reviews, st.actions, st.night, st.revAll, Math.floor(Date.now() / 60000)])
     if (key === st.rvKey && box.childElementCount) return
     st.rvKey = key
     // users have no task board: their review tab is the pages agents filed
@@ -8907,7 +8991,7 @@ function renderTaskReview () {
   // The diff is read from git, so it is fetched when the task changes and
   // while a second opinion is on its way — not on every poll.
   if (cur && !st.rvLoading && (st.rvFor !== want || running)) loadTaskReview(want, cur.taskId)
-  const key = JSON.stringify([waiting.map(t => [t.taskId, t.title]), done.map(t => t.taskId), (st.revAll ? st.reviews || [] : pages).map(r => [r.id, r.title, r.status]), st.actions, st.revAll, st.rvOpen, st.rvErr, have, running && ago(have.advisory.at)])
+  const key = JSON.stringify([waiting.map(t => [t.taskId, t.title]), done.map(t => t.taskId), (st.revAll ? st.reviews || [] : pages).map(r => [r.id, r.title, r.status]), st.actions, st.night, st.revAll, st.rvOpen, st.rvErr, have, running && ago(have.advisory.at)])
   if (key === st.rvKey && box.childElementCount) return
   st.rvKey = key
   const card = t => h('button', {

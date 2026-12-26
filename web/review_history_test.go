@@ -14,6 +14,7 @@ func TestReviewListHidesFinishedWorkUntilAllIsChosen(t *testing.T) {
 	const tr = s => s, isUser = () => false, ago = () => '', sessOfReview = () => null, reviewTitleOf = id => id
 	const h = (tag, attrs, ...kids) => kids.flat(9).filter(Boolean).join('|')
 	const adminActionCard = a => 'request ' + a.status
+	  const nightQueueCard = () => null
 	`
 	var got []string
 	runChipJSWith(t, stub, []string{"shownRequests", "takerPicker", "reviewList"}, `console.log(JSON.stringify([reviewList(false), reviewList(true)]))`, &got)

@@ -382,6 +382,7 @@ func trimErr(s string) string {
 func (s *Service) StartOutbox(ctx context.Context) {
 	s.startSent(ctx)
 	s.startAdminActions(ctx)
+	s.startNightQueue(ctx)
 	go func() {
 		t := time.NewTicker(20 * time.Second)
 		defer t.Stop()

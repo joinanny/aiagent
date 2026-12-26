@@ -1944,6 +1944,11 @@ button.rtChip:hover { background: #1D2440 }
 .actionCard > b { overflow-wrap: anywhere }
 .actionCard small { color: var(--muted); font-size: 12px }
 .actionCard p { margin: 0; font-size: 13px; overflow-wrap: anywhere }
+.nightQueue input[type=text], .nightQueue textarea, .nightQueue select { width: 100%; min-width: 0 }
+.nightQueue input[type=text], .nightQueue textarea { background: var(--sky); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; color: inherit }
+.nightTask { border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 4px }
+.nightTask > b { overflow-wrap: anywhere }
+.nightBug { white-space: pre-wrap }
 .actionCard.done { border-left-color: var(--brand) }
 .actionCard.rejected, .actionCard.superseded { border-left-color: var(--muted); opacity: .75 }
 .actionCard .kv { grid-template-columns: 64px minmax(0, 1fr); gap: 3px 10px }

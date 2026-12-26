@@ -145,6 +145,10 @@ type Service struct {
 	actions *adminActionStore
 	// actionSend keeps sends to the admin one at a time (adminsend.go)
 	actionSend sync.Mutex
+	// night is the night queue; nightSend keeps its ticks one at a time
+	// (night_queue.go)
+	night     *nightStore
+	nightSend sync.Mutex
 	// OSUsers is set when each user token gets its own OS user (osusers.go).
 	OSUsers *OSUsers
 	// rootClaudeAt is when root's Claude was last made to refresh
@@ -278,6 +282,7 @@ func NewService(store *Store, col *Collector, auditor *audit.Logger) *Service {
 	}
 	if col != nil && store != nil {
 		s.actions = &adminActionStore{dir: store.dir, now: col.now}
+		s.night = &nightStore{dir: store.dir}
 	}
 	if col != nil && col.TrustedRoots == nil && store != nil {
 		col.TrustedRoots = func() []string { return LoadTrustedRoots(store.dir) }
@@ -766,6 +771,12 @@ func (s *Service) Mount(app *fiber.App) {
 	api.Post("/admin-actions/:id/approve", s.handleAdminActionApprove)
 	api.Post("/admin-actions/:id/reject", s.handleAdminActionReject)
 	api.Post("/admin-actions/:id/retry", s.handleAdminActionRetry)
+	// admin only, and closed to phones (night_queue.go)
+	api.Get("/night-queue", s.handleNightQueue)
+	api.Post("/night-queue", s.handleNightQueueAdd)
+	api.Post("/night-queue/settings", s.handleNightQueueSettings)
+	api.Post("/night-queue/:id/approve", s.handleNightQueueApprove)
+	api.Post("/night-queue/:id/cancel", s.handleNightQueueCancel)
 	// anything else under /aiagent stays 404 (never the webinit SPA)
 	app.All("/aiagent/*", hidden)
 }
