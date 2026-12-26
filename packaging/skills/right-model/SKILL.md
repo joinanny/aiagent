@@ -54,6 +54,8 @@ check a plan. If it is, do not spend a turn or a subagent on it:
   the credit is better than raising the session.
 - It reads only (no edit, no shell). Read the result file it prints, not the
   whole input. Add `--no-web` for private code.
+- `DIR` needs no setup: the job reads the workspace that holds it, or else the
+  git repository it is in. Name the project folder, not the home folder.
 - A room's session is refused (the command says so): use `finder` or `runner`,
   or ask the admin session to run the job. Caps and details: the
   `token-budget` skill and `docs/API_KEY_JOBS.md`.

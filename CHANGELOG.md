@@ -7,6 +7,7 @@ GitHub Releases retains binary archives for only the **5 most recent versions** 
 
 - feat(context): a context cap. The admin sets the tokens (200K to 600K, or no limit) at which every Claude Code session aiagent starts compacts itself, instead of growing to the model's whole window and re-reading it every turn (settings, "Model tiers"; `CLAUDE_CODE_AUTO_COMPACT_WINDOW`). Off until set; applies when a session starts or restarts. Rooms need the new `packaging/agent-loop.sh`.
 - feat(hooks): `guard-danger`, a room hook that blocks commands that take the machine down or wipe it: reboot and shutdown, a recursive delete of `/`, the home folder or a system folder, a disk format, a forced `git push`. A guard against a mistake, not a sandbox (`docs/CONTEXT_STANDARD.md`, section 8).
+- feat(research): `aiagent research` runs in any project folder without a workspace being added first: outside a workspace the job reads the git repository the folder is in (or the folder). Roots that are too wide or hold credentials (`/`, the home folder, `.ssh`, the state dir) are refused.
 - docs(skills): `right-model` now sends every read-only one-shot question to `aiagent research` (the API credit) before a session turn or a subagent is spent on it.
 
 ## v1.37.0 (2026-12-25)
