@@ -5,6 +5,7 @@ GitHub Releases retains binary archives for only the **5 most recent versions** 
 
 ## v1.38.0 (2026-12-26)
 
+- feat(night-queue): the admin approves short bug tasks in the evening, and the service types them one at a time into one chosen Claude Code session when it is at rest, to be checked as review pages in the morning. Off until turned on (the Review tab); admin only, closed to phones; the service never pushes or merges, but the ban on the agent doing so is an instruction in the message (`docs/NIGHT_QUEUE.md`).
 - feat(context): a context cap. The admin sets the tokens (200K to 600K, or no limit) at which every Claude Code session aiagent starts compacts itself, instead of growing to the model's whole window and re-reading it every turn (settings, "Model tiers"; `CLAUDE_CODE_AUTO_COMPACT_WINDOW`). Off until set; applies when a session starts or restarts. Rooms need the new `packaging/agent-loop.sh`.
 - feat(hooks): `guard-danger`, a room hook that blocks commands that take the machine down or wipe it: reboot and shutdown, a recursive delete of `/`, the home folder or a system folder, a disk format, a forced `git push`. A guard against a mistake, not a sandbox (`docs/CONTEXT_STANDARD.md`, section 8).
 - feat(research): `aiagent research` runs in any project folder without a workspace being added first: outside a workspace the job reads the git repository the folder is in (or the folder). Roots that are too wide or hold credentials (`/`, the home folder, `.ssh`, the state dir) are refused.
