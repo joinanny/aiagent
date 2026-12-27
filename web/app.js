@@ -4685,7 +4685,6 @@ function reviewList (withPast, alone) {
   return h('div', { class: 'revList' },
     actions.length ? h('h3', null, tr('คำขอให้ admin ทำต่อ')) : null,
     takerPicker(actions), actions.map(a => adminActionCard(a)),
-    nightQueueCard(),
     h('h3', null, tr('งานรอตรวจ (') + open.length + ')' + (alone ? '' : tr(' · ห้องทดสอบ'))),
     open.length ? open.map(row) : h('p', { class: 'note' }, tr('ยังไม่มีหน้าตรวจงาน — ให้ agent สร้างหน้า HTML สรุปงานแล้วรัน: aiagent review --title "…" page.html')),
     ended.length ? h('h3', null, tr('คำขอที่จบแล้ว')) : null, ended.map(a => adminActionCard(a)),
@@ -8218,14 +8217,18 @@ function taskPill (status) {
 }
 
 async function renderTasks () {
-  const seq = ++tasksSeq
   const box = $('tasks')
+  // a poll must not rebuild the night queue's form under the person typing
+  const typing = document.activeElement
+  if (typing && box.contains(typing) && typing.matches('.nightQueue input[type=text], .nightQueue textarea')) return
+  const seq = ++tasksSeq
   if (st.tasks === undefined) {
     try { await fetchTasks() } catch (e) { if (e.message === 'auth' || seq !== tasksSeq) return }
     if (seq !== tasksSeq) return
   }
   if (!st.tasks) {
-    box.replaceChildren(h('div', { class: 'tasksEmpty' }, tr('ระบบงานยังไม่เปิดบนเครื่องนี้ — อัปเดต aiagent แล้ว restart service')))
+    // replaceChildren, unlike h(), would print a null as the text "null"
+    box.replaceChildren(...[nightQueueCard(), h('div', { class: 'tasksEmpty' }, tr('ระบบงานยังไม่เปิดบนเครื่องนี้ — อัปเดต aiagent แล้ว restart service'))].filter(Boolean))
     return
   }
   const tasks = st.tasks
@@ -8275,6 +8278,8 @@ async function renderTasks () {
   const lane = pg.items.filter(t => laneStatuses.includes(t.status))
   // replaceChildren, unlike h(), would print a null as the text "null".
   box.replaceChildren(...[
+    // the admin's night queue: work handed out while nobody watches
+    nightQueueCard(),
     head,
     st.taskFormOpen ? st.taskForm : null,
     tasks.length ? null : h('div', { class: 'tasksEmpty' }, tr('ยังไม่มีงาน — กด + งานใหม่ เพื่อสร้างงานแรก')),
@@ -8965,13 +8970,10 @@ async function sendToPM (ta) {
 function renderTaskReview () {
   const box = $('review')
   const pages = openPages()
-  // a poll must not rebuild the night queue's form under the person typing
-  const typing = document.activeElement
-  if (typing && box.contains(typing) && typing.matches('.nightQueue input[type=text], .nightQueue textarea')) return
-  const listed = pages.length || shownRequests(st.actions || []).length || st.night || st.revAll
+  const listed = pages.length || shownRequests(st.actions || []).length || st.revAll
   if (!st.tasks) {
     // drawn again only for news or a new minute: a poll must not shut an open choice
-    const key = JSON.stringify(['pages', isUser(), st.reviews, st.actions, st.night, st.revAll, Math.floor(Date.now() / 60000)])
+    const key = JSON.stringify(['pages', isUser(), st.reviews, st.actions, st.revAll, Math.floor(Date.now() / 60000)])
     if (key === st.rvKey && box.childElementCount) return
     st.rvKey = key
     // users have no task board: their review tab is the pages agents filed
@@ -8991,7 +8993,7 @@ function renderTaskReview () {
   // The diff is read from git, so it is fetched when the task changes and
   // while a second opinion is on its way — not on every poll.
   if (cur && !st.rvLoading && (st.rvFor !== want || running)) loadTaskReview(want, cur.taskId)
-  const key = JSON.stringify([waiting.map(t => [t.taskId, t.title]), done.map(t => t.taskId), (st.revAll ? st.reviews || [] : pages).map(r => [r.id, r.title, r.status]), st.actions, st.night, st.revAll, st.rvOpen, st.rvErr, have, running && ago(have.advisory.at)])
+  const key = JSON.stringify([waiting.map(t => [t.taskId, t.title]), done.map(t => t.taskId), (st.revAll ? st.reviews || [] : pages).map(r => [r.id, r.title, r.status]), st.actions, st.revAll, st.rvOpen, st.rvErr, have, running && ago(have.advisory.at)])
   if (key === st.rvKey && box.childElementCount) return
   st.rvKey = key
   const card = t => h('button', {

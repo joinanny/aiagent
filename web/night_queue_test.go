@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The night queue card sits with the requests in the Review list, only for the
+// The night queue card sits on the Job tab, only for the
 // admin, and every word on it is in every language once.
 func TestTheNightQueueCardIsTranslatedAndTheAdminsOwn(t *testing.T) {
 	app := readWebFile(t, "app.js")
@@ -14,8 +14,20 @@ func TestTheNightQueueCardIsTranslatedAndTheAdminsOwn(t *testing.T) {
 	if !strings.Contains(card, "!q || isUser() || st.as") {
 		t.Error("the card must not show to a user or while viewing a room")
 	}
-	if !strings.Contains(jsFunc(t, app, "reviewList"), "nightQueueCard()") {
-		t.Error("reviewList lacks the card")
+	// Owner, 2026-12-27: the queue is work to hand out, so it sits on the Job
+	// tab above the task board, not among the pages waiting for review.
+	if strings.Contains(jsFunc(t, app, "reviewList"), "nightQueueCard") {
+		t.Error("the card is still in the Review list")
+	}
+	jobs := jsFunc(t, app, "renderTasks")
+	if n := strings.Count(jobs, "nightQueueCard()"); n != 2 {
+		t.Errorf("the Job tab draws the card %d times, want once with the task board and once where the board is off", n)
+	}
+	if !strings.Contains(jobs, ".nightQueue input[type=text], .nightQueue textarea") {
+		t.Error("a poll must not rebuild the card under the person typing in the Job tab")
+	}
+	if strings.Contains(jsFunc(t, app, "renderTaskReview"), "st.night") {
+		t.Error("the Review tab must not depend on the queue any more")
 	}
 	keys := regexp.MustCompile(`tr\('((?:[^'\\]|\\.)*)'\)`).FindAllStringSubmatch(card, -1)
 	if len(keys) < 25 {

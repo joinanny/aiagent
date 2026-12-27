@@ -3,6 +3,10 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.38.1 (2026-12-27)
+
+- fix(web): the night queue card moved from the Review tab to the Job tab, above the task board: it is work to hand out, not a page waiting for review.
+
 ## v1.38.0 (2026-12-26)
 
 - feat(night-queue): the admin approves short bug tasks in the evening, and the service types them one at a time into one chosen Claude Code session when it is at rest, to be checked as review pages in the morning. Off until turned on (the Review tab); admin only, closed to phones; the service never pushes or merges, but the ban on the agent doing so is an instruction in the message (`docs/NIGHT_QUEUE.md`).
