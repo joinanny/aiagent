@@ -55,7 +55,7 @@ func TestNightQueueInBrowser(t *testing.T) {
 	}
 	click := func(label string) {
 		t.Helper()
-		expr := fmt.Sprintf(`[...document.querySelectorAll('#review .nightQueue button')].find(b => b.textContent === %q && b.offsetParent)`, label)
+		expr := fmt.Sprintf(`[...document.querySelectorAll('#tasks .nightQueue button')].find(b => b.textContent === %q && b.offsetParent)`, label)
 		has(expr)
 		nextWrite(e)
 		p.eval(t, "("+expr+").click(), true", nil)
@@ -63,20 +63,20 @@ func TestNightQueueInBrowser(t *testing.T) {
 
 	width(1280, 900)
 	p.signIn(t, "http://"+ln.Addr().String(), admin)
-	p.eval(t, "setView('review'), true", nil)
-	has("document.querySelector('#review .nightQueue')")
+	p.eval(t, "setView('tasks'), true", nil)
+	has("document.querySelector('#tasks .nightQueue')")
 
 	// add a task by the form
-	p.eval(t, `(() => { const put = (q, v) => { const e = document.querySelector('#review .nightQueue ' + q); e.value = v; e.dispatchEvent(new Event('input')) }; put('input[type=text]', 'Login loops after the session expires'); put('textarea', '1. open /login\n2. wait\n3. it redirects for ever'); return true })()`, nil)
+	p.eval(t, `(() => { const put = (q, v) => { const e = document.querySelector('#tasks .nightQueue ' + q); e.value = v; e.dispatchEvent(new Event('input')) }; put('input[type=text]', 'Login loops after the session expires'); put('textarea', '1. open /login\n2. wait\n3. it redirects for ever'); return true })()`, nil)
 	click("Add task")
 	has("st.night.tasks.length === 1 && st.night.tasks[0].status === 'pending'")
 	// choose the session and turn the queue on
-	has("document.querySelector('#review .nightQueue select').options.length === 2")
+	has("document.querySelector('#tasks .nightQueue select').options.length === 2")
 	nextWrite(e)
-	p.eval(t, `(() => { const s = document.querySelector('#review .nightQueue select'); s.selectedIndex = 1; s.dispatchEvent(new Event('change')); return true })()`, nil)
+	p.eval(t, `(() => { const s = document.querySelector('#tasks .nightQueue select'); s.selectedIndex = 1; s.dispatchEvent(new Event('change')); return true })()`, nil)
 	has(fmt.Sprintf("st.night.sessionId === %q", outboxSession))
 	nextWrite(e)
-	p.eval(t, `document.querySelector('#review .nightQueue input[type=checkbox]').click(), true`, nil)
+	p.eval(t, `document.querySelector('#tasks .nightQueue input[type=checkbox]').click(), true`, nil)
 	has("st.night.enabled")
 	shot("night-pending-desktop")
 	click("Approve")
@@ -84,7 +84,7 @@ func TestNightQueueInBrowser(t *testing.T) {
 	writeClaudeUsage(t, e, 96)
 	tickNight(e)
 	p.eval(t, "reloadReviews()", nil)
-	has("document.querySelector('#review .nightQueue').innerText.includes('quota is nearly used up')")
+	has("document.querySelector('#tasks .nightQueue').innerText.includes('quota is nearly used up')")
 	shot("night-waiting-desktop")
 	writeClaudeUsage(t, e, 10)
 	tickNight(e)
@@ -98,15 +98,15 @@ func TestNightQueueInBrowser(t *testing.T) {
 	p.eval(t, "$('reviewDlg').close(), true", nil)
 
 	width(390, 844)
-	p.eval(t, "setView('review'), true", nil)
-	has("document.querySelector('#review .nightQueue')?.offsetParent")
-	p.eval(t, "document.querySelector('#review .nightQueue').scrollIntoView(), true", nil)
+	p.eval(t, "setView('tasks'), true", nil)
+	has("document.querySelector('#tasks .nightQueue')?.offsetParent")
+	p.eval(t, "document.querySelector('#tasks .nightQueue').scrollIntoView(), true", nil)
 	var wide []string
 	p.eval(t, `[...document.querySelectorAll('.nightQueue, .nightQueue *')].filter(e => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.tagName + '.' + e.className)`, &wide)
 	if len(wide) > 0 {
 		t.Errorf("wider than the phone: %v", wide)
 	}
-	shot("night-review-phone")
+	shot("night-job-phone")
 	if log := p.consoleText(); log != "" {
 		t.Log(log)
 	}
