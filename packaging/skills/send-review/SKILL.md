@@ -33,7 +33,16 @@ pass / needs-fix answer sent back to your session.
 One `<h2>` (or an element with `data-item="…"`) per thing to judge; aiagent
 puts the pass / needs-fix buttons under each and saves the verdicts itself.
 
+- Core sections first. Start each heading with its tier in the person's
+  language (Thai: `[แกนหลัก]` core, `[ส่วนเสริม]` supporting), as `self-review`
+  step 8 defines them, so the person reads the core ones closely and can skim
+  the rest. A core section also says what breaks if it is wrong and which lines
+  to read (file:line). Do not call a core change supporting to get it through
+  faster.
 - What changed and why, in a few lines per section.
+- When step 7 of `self-review` left code that guards a case you could not show
+  to be real, one section (Thai: "โค้ดกันเหนียว: ตัดหรือเก็บ") listing each: the
+  case, how many lines, what happens without it, and what you recommend.
 - How it was tested: the command and the end of its output.
 - The version you bumped to, and how to undo the change.
 - Do not embed fonts: review pages get the Mali font by default (your own `font-family` still wins; keep it for code only).

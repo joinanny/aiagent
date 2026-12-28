@@ -3,6 +3,10 @@
 All notable releases of **AI Agent World (`aiagent`)** are documented here.
 GitHub Releases retains binary archives for only the **5 most recent versions** to save storage; older versions remain tagged in git and summarized below.
 
+## v1.38.2 (2026-12-28)
+
+- docs(skills): `self-review` asks for the real case behind every guard an agent adds, and sorts a change into core and supporting; `send-review` puts the core sections first, marked, and lists doubtful guards for the person to cut or keep.
+
 ## v1.38.1 (2026-12-27)
 
 - fix(web): the night queue card moved from the Review tab to the Job tab, above the task board: it is work to hand out, not a page waiting for review.
